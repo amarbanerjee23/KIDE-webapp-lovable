@@ -97,15 +97,11 @@ function ReleaseCentre() {
     };
   }, [graphInputsCapabilityEnabled]);
 
-  const { workspace, report, assurance } = useMemo(() => {
+  const { workspace, report } = useMemo(() => {
     const workspace = linkFrom(sources);
     const report = synthesize(workspace);
-    return {
-      workspace,
-      report,
-      assurance: buildAssurance(workspace, report, selectedId),
-    };
-  }, [sources, selectedId]);
+    return { workspace, report };
+  }, [sources]);
 
   const graphPromotion = useMemo(
     () =>
@@ -128,10 +124,19 @@ function ReleaseCentre() {
 
   const currentGraphInputs =
     graphPromotion.applied && graphPromotion.evidence ? graphPromotion.evidence : null;
+  const selectedCandidate = useMemo(
+    () =>
+      report.candidates.find((entry) => entry.id === selectedId) ?? report.candidates[0] ?? null,
+    [report.candidates, selectedId],
+  );
   const approvalCurrent = approvalIsCurrentForSynthesisContext(
     approval,
-    assurance.candidate?.generatedMnc ?? null,
+    selectedCandidate?.generatedMnc ?? null,
     currentGraphInputs,
+  );
+  const assurance = useMemo(
+    () => buildAssurance(workspace, report, selectedId, { approval, approvalCurrent }),
+    [workspace, report, selectedId, approval, approvalCurrent],
   );
 
   const codegenBundle = useMemo(
@@ -296,29 +301,19 @@ function ReleaseCentre() {
                     )}
                     {gate.label}
                   </p>
-                  <p className="mt-1 pl-5 text-[11px] text-muted-foreground">{gate.detail}</p>
+                  <p className="mt-1 pl-5 text-[11px] text-muted-foreground">
+                    {gate.detail}
+                    {gate.id === "reviewer-approval" && (
+                      <>
+                        {" "}
+                        <Link to="/synthesis" className="text-primary underline">
+                          Open synthesis review
+                        </Link>
+                      </>
+                    )}
+                  </p>
                 </div>
               ))}
-              <div className="rounded-md border border-border bg-background p-3">
-                <p className="flex items-center gap-2 text-xs font-medium">
-                  {approvalCurrent ? (
-                    <Check className="size-3.5 text-primary" />
-                  ) : (
-                    <CircleAlert className="size-3.5 text-destructive" />
-                  )}
-                  A reviewer approved this exact design
-                </p>
-                <p className="mt-1 pl-5 text-[11px] text-muted-foreground">
-                  {approvalCurrent
-                    ? `${approval?.candidateName} approved ${new Date(approval!.approvedAt).toLocaleString()}.`
-                    : approval
-                      ? "The models changed after approval, so the approval no longer applies. Review and approve again."
-                      : "Approve a design in the synthesis review before releasing."}{" "}
-                  <Link to="/synthesis" className="text-primary underline">
-                    Open synthesis review
-                  </Link>
-                </p>
-              </div>
             </div>
             {approval?.graphSynthesisInputs && (
               <div className="mt-3 rounded-md border border-border bg-background p-3 text-[11px]">
@@ -336,8 +331,9 @@ function ReleaseCentre() {
 
             {!canRelease && (
               <p className="mt-3 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-[11px] text-destructive">
-                Release blocked. Resolve the issues above, including the semantic version, or see
-                the{" "}
+                Release blocked
+                {bundle.blockedBy.length > 0 ? `: ${bundle.blockedBy.join("; ")}. ` : ". "}
+                See the{" "}
                 <Link to="/trust" className="underline">
                   Trust Centre
                 </Link>{" "}

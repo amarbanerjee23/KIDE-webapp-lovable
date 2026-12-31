@@ -15,7 +15,7 @@ import {
 import { linkFrom, useWorkspaceSources } from "@/lib/kide/workspace-store";
 import { synthesize } from "@/lib/kide/synthesis";
 import { buildAssurance } from "@/lib/kide/assurance";
-import { useApprovalState } from "@/lib/kide/approval-store";
+import { approvalIsCurrentForSynthesisContext, useApprovalState } from "@/lib/kide/approval-store";
 
 const title = "Reviews — KIDE";
 const description =
@@ -46,7 +46,7 @@ function statusLabel(status: string) {
 function ReviewsPage() {
   const sources = useWorkspaceSources();
   const selection = useProjectSelection();
-  const { selectedId } = useApprovalState();
+  const { selectedId, approval } = useApprovalState();
   const load = useServerFn(listReviews);
   const request = useServerFn(requestReview);
   const comment = useServerFn(addReviewComment);
@@ -62,14 +62,21 @@ function ReviewsPage() {
   const design = useMemo(() => {
     const workspace = linkFrom(sources);
     const report = synthesize(workspace);
-    const assurance = buildAssurance(workspace, report, selectedId);
+    const candidate =
+      report.candidates.find((entry) => entry.id === selectedId) ?? report.candidates[0] ?? null;
+    const approvalCurrent = approvalIsCurrentForSynthesisContext(
+      approval,
+      candidate?.generatedMnc ?? null,
+      null,
+    );
+    const assurance = buildAssurance(workspace, report, selectedId, { approval, approvalCurrent });
     return {
       name: assurance.candidate?.name ?? null,
       fingerprint: assurance.candidate?.generatedMnc ?? "",
       blockers: assurance.blockers,
       releasable: assurance.releasable,
     };
-  }, [sources, selectedId]);
+  }, [sources, selectedId, approval]);
 
   const refresh = useCallback(
     async (projectId: string) => {

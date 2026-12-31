@@ -26,7 +26,7 @@ import { linkFrom, useWorkspaceSources } from "@/lib/kide/workspace-store";
 import { buildCatalogue } from "@/lib/kide/catalogue";
 import { synthesize } from "@/lib/kide/synthesis";
 import { buildAssurance } from "@/lib/kide/assurance";
-import { useApprovalState } from "@/lib/kide/approval-store";
+import { approvalIsCurrentForSynthesisContext, useApprovalState } from "@/lib/kide/approval-store";
 
 const title = "KIDE — System overview";
 const description =
@@ -52,11 +52,17 @@ function OverviewPage() {
   const workspace = useMemo(() => linkFrom(sources), [sources]);
   const catalogue = useMemo(() => buildCatalogue(workspace), [workspace]);
   const report = useMemo(() => synthesize(workspace), [workspace]);
-  const approval = useApprovalState();
-  const assurance = useMemo(
-    () => buildAssurance(workspace, report, approval.selectedId),
-    [workspace, report, approval.selectedId],
-  );
+  const { selectedId, approval } = useApprovalState();
+  const assurance = useMemo(() => {
+    const candidate =
+      report.candidates.find((entry) => entry.id === selectedId) ?? report.candidates[0] ?? null;
+    const approvalCurrent = approvalIsCurrentForSynthesisContext(
+      approval,
+      candidate?.generatedMnc ?? null,
+      null,
+    );
+    return buildAssurance(workspace, report, selectedId, { approval, approvalCurrent });
+  }, [workspace, report, selectedId, approval]);
 
   const errors = workspace.files.reduce(
     (sum, file) => sum + file.diagnostics.filter((d) => d.severity === "error").length,

@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Check, Code2, GitBranch, Network, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { clearPostAuthRedirect } from "@/lib/auth/post-auth-redirect";
+import { RELEASE_GATE_COUNT } from "@/lib/kide/assurance";
 
 const title = "KIDE — Knowledge-integrated systems engineering";
 const description =
@@ -152,7 +153,7 @@ function LandingPage() {
           <div className="mt-5 grid grid-cols-3 gap-2 border-t border-border pt-4 text-center">
             <Stat value="5" label="linked models" />
             <Stat value="0" label="errors" />
-            <Stat value="6/6" label="gates passed" />
+            <Stat value={`${RELEASE_GATE_COUNT}/${RELEASE_GATE_COUNT}`} label="gates passed" />
           </div>
         </div>
       </section>
