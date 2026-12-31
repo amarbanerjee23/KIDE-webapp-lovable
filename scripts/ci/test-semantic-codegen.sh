@@ -6,12 +6,23 @@ fail() {
   exit 1
 }
 
-bunx vitest run   src/lib/kide/codegen.test.ts   src/lib/kide/release-hardening.test.ts
+bunx vitest run \
+  src/lib/kide/codegen.test.ts \
+  src/lib/kide/canonical-ir-parity.test.ts \
+  src/lib/kide/release-hardening.test.ts
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 bun scripts/ci/emit-codegen-fixture.ts "$tmp"
+
+mapfile -t java_files < <(find "$tmp/java" -type f -name '*.java' | sort)
+[[ "${#java_files[@]}" -gt 0 ]] || fail "Java generation produced no .java files"
+mkdir -p "$tmp/java-classes"
+javac -encoding UTF-8 -d "$tmp/java-classes" "${java_files[@]}"
+mapfile -t class_files < <(find "$tmp/java-classes" -type f -name '*.class' | sort)
+[[ "${#class_files[@]}" -gt 0 ]] || fail "javac produced no compiled .class files"
+grep -Rq 'public final class ' "$tmp/java" || fail "Java code must declare a generated controller class"
 
 mapfile -t python_files < <(find "$tmp/ros2" -type f -name '*.py' | sort)
 [[ "${#python_files[@]}" -gt 0 ]] || fail "ROS 2 Python generation produced no Python files"

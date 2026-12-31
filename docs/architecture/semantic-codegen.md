@@ -8,13 +8,13 @@ interpret KIDE models or generate target code.
 1. A project workspace is parsed and linked.
 2. Deterministic synthesis produces a candidate MNC control design.
 3. The candidate is independently re-parsed and must contain zero validation errors.
-4. KIDE builds a canonical semantic code-generation IR from:
+4. KIDE builds a canonical semantic code-generation IR (`kide.codegen-ir/1`, schema in `docs/schemas/kide.codegen-ir.v1.schema.json`) from:
    - the approved candidate;
    - its control nodes and activity bindings;
    - the original interface definitions;
    - typed command, event, response and alarm parameters.
 5. A target renderer produces deterministic source artifacts.
-6. Every artifact receives SHA-256 and byte-count provenance.
+6. Every artifact receives SHA-256 and byte-count provenance, and safe relative output paths are enforced (rejecting path traversal, NUL bytes, and duplicate paths).
 7. The selected target bundle is embedded in the normal release manifest and is therefore covered by
    the release manifest checksum.
 
@@ -22,6 +22,12 @@ Code generation fails closed if the synthesized candidate is invalid, an interfa
 resolved, or the generated target bundle fails validation.
 
 ## Targets
+
+### Java Controller (`java` v1)
+
+KIDE generates a self-contained Java 21 controller class under `java/com/kide/generated/<ClassName>.java`
+with typed command dispatch methods and event/response/alarm signal handlers, matching desktop KIDE's
+canonical IR renderer byte-for-byte.
 
 ### ROS 2 Python
 

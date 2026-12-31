@@ -1,0 +1,75 @@
+{
+  "format": "kide.codegen-ir/1",
+  "version": "kide-codegen 1.0.0",
+  "candidateId": "candidate-consolidated",
+  "candidateName": "Consolidated",
+  "candidateFingerprint": "d7e3c3237016eaeec99e64ec9312d73083831f70ef4286deff8b53205a23b5c9",
+  "nodes": [
+    {
+      "name": "VehicleController",
+      "componentInterface": "Vehicle",
+      "commands": [
+        {
+          "name": "MoveTo",
+          "parameters": [
+            {
+              "name": "targetId",
+              "type": "int"
+            },
+            {
+              "name": "setpoint",
+              "type": "float"
+            }
+          ]
+        },
+        {
+          "name": "Stop",
+          "parameters": []
+        }
+      ],
+      "events": [
+        {
+          "name": "WaypointReached",
+          "parameters": [
+            {
+              "name": "targetId",
+              "type": "int"
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "name": "MoveAccepted",
+          "parameters": [
+            {
+              "name": "targetId",
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "name": "MoveRejected",
+          "parameters": [
+            {
+              "name": "reason",
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "alarms": [
+        {
+          "name": "BatteryLow",
+          "parameters": [
+            {
+              "name": "level",
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fingerprint": "f82a802ae47ac8558bc24961870c8624c643bd15b0499c0156aebd8f69b960ea"
+}

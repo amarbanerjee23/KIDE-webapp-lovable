@@ -496,10 +496,16 @@ jobs:
         with:
           bun-version: 1.4.2
 
+      - name: Set up JDK 21 for Java codegen verification
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
       - name: Install frozen dependencies
         run: bun install --frozen-lockfile
 
-      - name: Validate generated ROS 2, PLC and Zetta artifacts
+      - name: Validate generated Java, ROS 2, PLC and Zetta artifacts
         run: bash scripts/ci/test-semantic-codegen.sh
 
   generated-runtime-conformance:
@@ -516,10 +522,16 @@ jobs:
         with:
           bun-version: 1.4.2
 
+      - name: Set up JDK 21 for Java runtime conformance
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
       - name: Install frozen dependencies
         run: bun install --frozen-lockfile
 
-      - name: Execute generated ROS 2, Zetta and PLC runtime contracts
+      - name: Execute generated Java, ROS 2, Zetta and PLC runtime contracts
         run: bash scripts/ci/test-generated-runtime-conformance.sh
 
   production-container-e2e:
