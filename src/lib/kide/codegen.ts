@@ -1,5 +1,6 @@
 import type { InterfaceDescriptionNode, ParameterNode, Workspace } from "@/lib/dsl";
 import { parseMnc } from "@/lib/dsl";
+import { MAX_WORKING_COPY_TOTAL_CHARACTERS } from "@/lib/project-working-copy";
 import { sha256 } from "./sha256";
 import type { Candidate } from "./synthesis";
 
@@ -678,3 +679,294 @@ export function targetLabel(target: CodegenTarget): string {
 }
 
 export const CODEGEN_TARGETS: CodegenTarget[] = ["ros2-python", "iec61131-st", "zetta-node"];
+
+/* ------------------------------------------------------------------ */
+/* Remote KRL code generation (KIDE com.kide.codegen service)          */
+/* ------------------------------------------------------------------ */
+
+export interface KrlCodegenArtifact extends CodegenArtifact {
+  targetId: string;
+  targetVersion: string;
+  targetName: string;
+  templateName: string;
+}
+
+export interface KrlCodegenManifestArtifact {
+  path: string;
+  mediaType: string;
+  bytes: number;
+  sha256: string;
+  targetId: string;
+  targetVersion: string;
+  targetName: string;
+  templateName: string;
+}
+
+export interface KrlCodegenManifest {
+  schemaVersion: string;
+  toolchainVersion: string;
+  fingerprint: string;
+  krlModelName: string;
+  targetVersions: Record<string, string>;
+  artifacts: KrlCodegenManifestArtifact[];
+  rawJson: string;
+}
+
+export interface KrlCodegenResult {
+  status: "ok" | "error" | "unavailable";
+  krlPath: string;
+  krlModelName?: string;
+  toolchainVersion?: string;
+  fingerprint?: string;
+  targetVersions?: Record<string, string>;
+  artifacts: KrlCodegenArtifact[];
+  manifest?: KrlCodegenManifest;
+  error?: string;
+  degradedMessage?: string;
+}
+
+export interface KrlCodegenServiceConfig {
+  baseUrl?: string;
+  accessToken?: string;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}
+
+const DEFAULT_KRL_CODEGEN_TIMEOUT_MS = 15_000;
+
+function readCodegenEnv(key: string): string {
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env;
+  return (env?.[key] ?? "").trim();
+}
+
+export function resolveKrlCodegenConfig(
+  overrides: Partial<KrlCodegenServiceConfig> = {},
+): KrlCodegenServiceConfig {
+  const baseUrl = (overrides.baseUrl ?? readCodegenEnv("VITE_KIDE_API_URL")).replace(/\/+$/, "");
+  const accessToken = overrides.accessToken ?? readCodegenEnv("VITE_KIDE_BACKEND_TOKEN");
+  const config: KrlCodegenServiceConfig = {
+    timeoutMs: overrides.timeoutMs ?? DEFAULT_KRL_CODEGEN_TIMEOUT_MS,
+  };
+  if (baseUrl) config.baseUrl = baseUrl;
+  if (accessToken) config.accessToken = accessToken;
+  if (overrides.fetchImpl) config.fetchImpl = overrides.fetchImpl;
+  return config;
+}
+
+interface RawKrlCodegenArtifact {
+  path?: unknown;
+  mediaType?: unknown;
+  content?: unknown;
+  bytes?: unknown;
+  sha256?: unknown;
+  targetId?: unknown;
+  targetVersion?: unknown;
+  targetName?: unknown;
+  templateName?: unknown;
+}
+
+interface RawKrlCodegenResponse {
+  krlPath?: unknown;
+  krlModelName?: unknown;
+  toolchainVersion?: unknown;
+  fingerprint?: unknown;
+  targetVersions?: unknown;
+  manifest?: unknown;
+  manifestJson?: unknown;
+  artifacts?: unknown;
+  message?: unknown;
+}
+
+/**
+ * Invokes KIDE's stateless KRL codegen endpoint (`POST /api/v1/krl/generate`),
+ * verifying returned artifact SHA-256 checksums and returning a clear degraded-mode
+ * status whenever the backend service is unconfigured or unreachable.
+ */
+export async function generateKrlCode(
+  krlPath: string,
+  krlSource: string,
+  config: KrlCodegenServiceConfig = resolveKrlCodegenConfig(),
+): Promise<KrlCodegenResult> {
+  const normalizedPath = krlPath.trim();
+  if (!normalizedPath || !normalizedPath.toLowerCase().endsWith(".krl")) {
+    return {
+      status: "error",
+      krlPath: normalizedPath,
+      artifacts: [],
+      error: "KRL code generation requires a .krl model file.",
+    };
+  }
+  if (krlSource.length > MAX_WORKING_COPY_TOTAL_CHARACTERS) {
+    return {
+      status: "error",
+      krlPath: normalizedPath,
+      artifacts: [],
+      error: `KRL source exceeds the ${MAX_WORKING_COPY_TOTAL_CHARACTERS.toLocaleString()}-character payload limit.`,
+    };
+  }
+  if (!config.baseUrl) {
+    return {
+      status: "unavailable",
+      krlPath: normalizedPath,
+      artifacts: [],
+      degradedMessage:
+        "KIDE KRL codegen service is not configured (set VITE_KIDE_API_URL). Your .krl files remain readable and exportable.",
+    };
+  }
+
+  const fetchFn = config.fetchImpl ?? globalThis.fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    config.timeoutMs ?? DEFAULT_KRL_CODEGEN_TIMEOUT_MS,
+  );
+
+  try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    };
+    if (config.accessToken) {
+      headers["Authorization"] = `Bearer ${config.accessToken}`;
+    }
+
+    const response = await fetchFn(`${config.baseUrl}/api/v1/krl/generate`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ path: normalizedPath, source: krlSource }),
+      signal: controller.signal,
+    });
+
+    const raw = (await response.json().catch(() => null)) as RawKrlCodegenResponse | null;
+
+    if (response.status >= 500 || response.status === 503) {
+      return {
+        status: "unavailable",
+        krlPath: normalizedPath,
+        artifacts: [],
+        degradedMessage:
+          typeof raw?.message === "string" && raw.message
+            ? `KIDE KRL codegen service is currently unavailable (${raw.message}). Your .krl files remain readable and exportable.`
+            : `KIDE KRL codegen service returned HTTP ${response.status}. Your .krl files remain readable and exportable.`,
+      };
+    }
+
+    if (!response.ok || !raw || !Array.isArray(raw.artifacts)) {
+      return {
+        status: "error",
+        krlPath: normalizedPath,
+        artifacts: [],
+        error:
+          typeof raw?.message === "string" && raw.message
+            ? raw.message
+            : `KRL code generation failed with HTTP ${response.status}.`,
+      };
+    }
+
+    const artifacts: KrlCodegenArtifact[] = [];
+    for (const entry of raw.artifacts as RawKrlCodegenArtifact[]) {
+      if (
+        typeof entry.path !== "string" ||
+        typeof entry.mediaType !== "string" ||
+        typeof entry.content !== "string" ||
+        typeof entry.sha256 !== "string"
+      ) {
+        return {
+          status: "error",
+          krlPath: normalizedPath,
+          artifacts: [],
+          error: "KIDE KRL codegen service returned a malformed artifact entry.",
+        };
+      }
+      const computedSha = sha256(entry.content);
+      if (computedSha !== entry.sha256) {
+        return {
+          status: "error",
+          krlPath: normalizedPath,
+          artifacts: [],
+          error: `Checksum mismatch for generated artifact '${entry.path}'.`,
+        };
+      }
+      const bytes =
+        typeof entry.bytes === "number"
+          ? entry.bytes
+          : new TextEncoder().encode(entry.content).length;
+      artifacts.push({
+        path: entry.path,
+        mediaType: entry.mediaType,
+        content: entry.content,
+        bytes,
+        sha256: entry.sha256,
+        targetId: typeof entry.targetId === "string" ? entry.targetId : "java",
+        targetVersion: typeof entry.targetVersion === "string" ? entry.targetVersion : "1",
+        targetName: typeof entry.targetName === "string" ? entry.targetName : entry.path,
+        templateName: typeof entry.templateName === "string" ? entry.templateName : "",
+      });
+    }
+
+    const targetVersions =
+      raw.targetVersions && typeof raw.targetVersions === "object"
+        ? (raw.targetVersions as Record<string, string>)
+        : {};
+    const manifestObj =
+      raw.manifest && typeof raw.manifest === "object"
+        ? (raw.manifest as Partial<KrlCodegenManifest>)
+        : undefined;
+    const manifestJson =
+      typeof raw.manifestJson === "string"
+        ? raw.manifestJson
+        : manifestObj
+          ? JSON.stringify(manifestObj, null, 2)
+          : "";
+    const fingerprint = typeof raw.fingerprint === "string" ? raw.fingerprint : manifestObj?.fingerprint;
+    const krlModelName =
+      typeof raw.krlModelName === "string" ? raw.krlModelName : manifestObj?.krlModelName;
+
+    const manifest: KrlCodegenManifest | undefined =
+      fingerprint && krlModelName
+        ? {
+            schemaVersion: String(manifestObj?.schemaVersion ?? "1"),
+            toolchainVersion: String(
+              raw.toolchainVersion ?? manifestObj?.toolchainVersion ?? "1",
+            ),
+            fingerprint,
+            krlModelName,
+            targetVersions,
+            artifacts: Array.isArray(manifestObj?.artifacts)
+              ? (manifestObj.artifacts as KrlCodegenManifestArtifact[])
+              : artifacts.map((item) => ({
+                  path: item.path,
+                  mediaType: item.mediaType,
+                  bytes: item.bytes,
+                  sha256: item.sha256,
+                  targetId: item.targetId,
+                  targetVersion: item.targetVersion,
+                  targetName: item.targetName,
+                  templateName: item.templateName,
+                })),
+            rawJson: manifestJson,
+          }
+        : undefined;
+
+    return {
+      status: "ok",
+      krlPath: normalizedPath,
+      toolchainVersion: typeof raw.toolchainVersion === "string" ? raw.toolchainVersion : "1",
+      targetVersions,
+      artifacts,
+      ...(krlModelName ? { krlModelName } : {}),
+      ...(fingerprint ? { fingerprint } : {}),
+      ...(manifest ? { manifest } : {}),
+    };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "network error";
+    return {
+      status: "unavailable",
+      krlPath: normalizedPath,
+      artifacts: [],
+      degradedMessage: `KIDE KRL codegen service is unreachable (${detail}). Your .krl files remain readable and exportable.`,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}

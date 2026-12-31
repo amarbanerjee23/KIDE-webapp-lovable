@@ -9,6 +9,7 @@ import type { Monaco } from "@monaco-editor/react";
 import type { editor, languages, Position } from "monaco-editor";
 import { DSL_KEYWORDS, DSL_LANGUAGES } from "./index";
 import type { Diagnostic, DslKind, RefKind } from "./ast";
+import type { KrlLspClient } from "./krl-lsp-client";
 import {
   findDefinitions,
   findReferences,
@@ -22,6 +23,7 @@ export const MONACO_LANGUAGE_ID: Record<DslKind, string> = {
   mncspec: "kide-mnc",
   cap: "kide-cap",
   activity: "kide-activity",
+  krl: "kide-krl",
 };
 
 /** Names declared across the open workspace, by category. */
@@ -65,6 +67,7 @@ const RELEVANT_SYMBOLS: Record<DslKind, RefKind[]> = {
     "command",
     "event",
   ],
+  krl: [],
 };
 
 const SYMBOL_LABEL: Record<RefKind, string> = {
@@ -136,6 +139,20 @@ const KEYWORD_DOCS: Record<string, string> = {
   interrupts: "The activity this one is allowed to interrupt.",
   time: "How long this step is expected to take.",
   final: "Ends the workflow and produces the named result.",
+  knowledge: "Root declaration of a KRL knowledge model containing namespaces, facts, queries, templates, and targets.",
+  namespace: "Binds a short prefix to an ontology namespace IRI.",
+  fact: "Declares a semantic triple (subject, predicate, object) in the KRL knowledge model.",
+  query: "Declares a parameterized pattern-matching query over facts and knowledge triples.",
+  match: "Triple patterns that bind query variables such as `?device`.",
+  where: "Filter conditions applied to matched query bindings.",
+  select: "Query variables projected by each result row.",
+  template: "Parameterized code-generation template targeting a registered KIDE target type.",
+  for: "Specifies the generation target type (for example `java`) for a template.",
+  body: "Template body string with `${parameter}` placeholders.",
+  target: "Declares a concrete code-generation output bound to a template and parameters.",
+  output: "Safe relative path for the generated artifact.",
+  bind: "Binds a template parameter to a literal value or a single-row KRL query result.",
+  iri: "IRI-typed semantic value or term.",
 };
 
 const SNIPPETS: Record<DslKind, { label: string; detail: string; body: string }[]> = {
@@ -195,9 +212,33 @@ const SNIPPETS: Record<DslKind, { label: string; detail: string; body: string }[
       body: "conditions {\n  from ${1:Step} if outcome is ${2:Outcome} => nextActivity : ${3:NextStep}\n}",
     },
   ],
+  krl: [
+    {
+      label: "knowledge",
+      detail: "New KRL knowledge model",
+      body: 'knowledge ${1:ModelName} {\n  namespace kide = "https://kide.dev/ontology/v1#";\n\n  $0\n}',
+    },
+    {
+      label: "query",
+      detail: "New KRL query",
+      body: "query ${1:FindDevice}(${2:capability}: iri) {\n  match ?device kide:providesCapability ?${2:capability};\n  select ?device;\n}",
+    },
+    {
+      label: "template",
+      detail: "New KRL generation template",
+      body: 'template ${1:JavaBinding}(name: string, resource: iri) for java\n  body "public final class \\${name} { public static final String RESOURCE = \\"\\${resource}\\"; }";',
+    },
+    {
+      label: "target",
+      detail: "New KRL generation target",
+      body: 'target ${1:ObserveBinding} type java {\n  template ${2:JavaBinding};\n  output "generated/${1:ObserveBinding}.java";\n  bind name: string = string "${1:ObserveBinding}";\n}',
+    },
+  ],
 };
 
 function monarchFor(kind: DslKind): languages.IMonarchLanguage {
+  const krlRules: languages.IMonarchLanguageRule[] =
+    kind === "krl" ? [[/\?[A-Za-z_][\w]*/, "variable"]] : [];
   return {
     defaultToken: "",
     ignoreCase: false,
@@ -208,6 +249,7 @@ function monarchFor(kind: DslKind): languages.IMonarchLanguage {
         [/\/\*/, "comment", "@comment"],
         [/"([^"\\]|\\.)*"/, "string"],
         [/'([^'\\]|\\.)*'/, "string"],
+        ...krlRules,
         [/\b\d+\.\d+\b/, "number.float"],
         [/\b\d+\b/, "number"],
         [/\^?[A-Za-z_][\w]*/, { cases: { "@keywords": "keyword", "@default": "identifier" } }],
@@ -226,6 +268,7 @@ function monarchFor(kind: DslKind): languages.IMonarchLanguage {
 let registered = false;
 let currentSymbols: () => SymbolTable | null = () => null;
 let currentLanguageIndex: () => WorkspaceLanguageIndex | null = () => null;
+let currentKrlLspClient: () => KrlLspClient | null = () => null;
 
 function modelMatchesPath(model: editor.ITextModel, path: string): boolean {
   const uri = decodeURIComponent(model.uri.toString());
@@ -273,9 +316,11 @@ export function registerKideLanguages(
   monaco: Monaco,
   getSymbols: () => SymbolTable | null,
   getLanguageIndex: () => WorkspaceLanguageIndex | null = () => null,
+  getKrlLspClient: () => KrlLspClient | null = () => null,
 ): void {
   currentSymbols = getSymbols;
   currentLanguageIndex = getLanguageIndex;
+  currentKrlLspClient = getKrlLspClient;
 
   if (registered) return;
   registered = true;
@@ -312,8 +357,8 @@ export function registerKideLanguages(
     });
 
     monaco.languages.registerCompletionItemProvider(id, {
-      triggerCharacters: [":", " ", ",", "{"],
-      provideCompletionItems: (model: editor.ITextModel, position: Position) => {
+      triggerCharacters: [":", " ", ",", "{", ".", "?"],
+      provideCompletionItems: async (model: editor.ITextModel, position: Position) => {
         const word = model.getWordUntilPosition(position);
         const range = {
           startLineNumber: position.lineNumber,
@@ -322,6 +367,33 @@ export function registerKideLanguages(
           endColumn: word.endColumn,
         };
         const suggestions: languages.CompletionItem[] = [];
+
+        if (kind === "krl") {
+          const lspClient = currentKrlLspClient();
+          if (lspClient?.isConnected) {
+            const path = decodeURIComponent(model.uri.path).replace(/^\/+/, "");
+            const remoteItems = await lspClient.requestCompletions(
+              path,
+              position.lineNumber,
+              position.column,
+            );
+            for (const item of remoteItems) {
+              const docValue =
+                typeof item.documentation === "string"
+                  ? item.documentation
+                  : item.documentation?.value;
+              suggestions.push({
+                label: item.label,
+                kind: monaco.languages.CompletionItemKind.Reference,
+                insertText: item.insertText ?? item.label,
+                range,
+                detail: item.detail ?? "KIDE Xtext LSP",
+                ...(docValue ? { documentation: { value: docValue } } : {}),
+                sortText: item.sortText ?? `0${item.label}`,
+              });
+            }
+          }
+        }
 
         for (const keyword of DSL_KEYWORDS[kind]) {
           suggestions.push({
@@ -374,7 +446,7 @@ export function registerKideLanguages(
     });
 
     monaco.languages.registerHoverProvider(id, {
-      provideHover: (model: editor.ITextModel, position: Position) => {
+      provideHover: async (model: editor.ITextModel, position: Position) => {
         const word = model.getWordAtPosition(position);
         if (!word) return null;
         const range = {
@@ -383,6 +455,21 @@ export function registerKideLanguages(
           startColumn: word.startColumn,
           endColumn: word.endColumn,
         };
+
+        if (kind === "krl") {
+          const lspClient = currentKrlLspClient();
+          if (lspClient?.isConnected) {
+            const path = decodeURIComponent(model.uri.path).replace(/^\/+/, "");
+            const remoteHover = await lspClient.requestHover(
+              path,
+              position.lineNumber,
+              position.column,
+            );
+            if (remoteHover) {
+              return { range, contents: [{ value: remoteHover }] };
+            }
+          }
+        }
 
         const doc = KEYWORD_DOCS[word.word];
         if (doc) {
@@ -458,6 +545,7 @@ export function registerKideLanguages(
     inherit: true,
     rules: [
       { token: "keyword", foreground: "8AB4F8", fontStyle: "bold" },
+      { token: "variable", foreground: "D2A8FF" },
       { token: "identifier", foreground: "E6EAF2" },
       { token: "string", foreground: "7FD1A6" },
       { token: "number", foreground: "E6B168" },

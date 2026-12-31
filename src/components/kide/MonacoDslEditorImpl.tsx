@@ -9,6 +9,7 @@ import {
   type SymbolTable,
 } from "@/lib/dsl/monaco-languages";
 import type { Diagnostic, DslKind, WorkspaceFile } from "@/lib/dsl";
+import type { KrlLspClient } from "@/lib/dsl/krl-lsp-client";
 import type { WorkspaceLanguageIndex } from "@/lib/dsl/workspace-language-service";
 
 // Bundle Monaco locally so the editor works without any external network call.
@@ -24,6 +25,7 @@ export interface MonacoDslEditorProps {
   diagnostics: Diagnostic[];
   getSymbols: () => SymbolTable | null;
   getLanguageIndex?: () => WorkspaceLanguageIndex | null;
+  getKrlLspClient?: () => KrlLspClient | null;
   workspaceFiles?: WorkspaceFile[];
   // Returning false rejects an over-limit edit and restores the last accepted text.
   onChange: (next: string) => void | boolean;
@@ -75,6 +77,7 @@ export default function MonacoDslEditorImpl({
   diagnostics,
   getSymbols,
   getLanguageIndex = () => null,
+  getKrlLspClient = () => null,
   workspaceFiles = [],
   onChange,
   onOpenPath,
@@ -100,9 +103,9 @@ export default function MonacoDslEditorImpl({
   useEffect(() => {
     const monaco = monacoRef.current;
     if (monaco) {
-      registerKideLanguages(monaco, getSymbols, getLanguageIndex);
+      registerKideLanguages(monaco, getSymbols, getLanguageIndex, getKrlLspClient);
     }
-  }, [getLanguageIndex, getSymbols]);
+  }, [getKrlLspClient, getLanguageIndex, getSymbols]);
 
   useEffect(() => {
     lastAcceptedRef.current = { path, value };
@@ -145,12 +148,12 @@ export default function MonacoDslEditorImpl({
       value={value}
       beforeMount={(monaco) => {
         monacoRef.current = monaco;
-        registerKideLanguages(monaco, getSymbols, getLanguageIndex);
+        registerKideLanguages(monaco, getSymbols, getLanguageIndex, getKrlLspClient);
       }}
       onMount={(instance, monaco) => {
         editorRef.current = instance;
         monacoRef.current = monaco;
-        registerKideLanguages(monaco, getSymbols, getLanguageIndex);
+        registerKideLanguages(monaco, getSymbols, getLanguageIndex, getKrlLspClient);
         syncWorkspaceModels(
           monaco,
           workspaceFilesRef.current,

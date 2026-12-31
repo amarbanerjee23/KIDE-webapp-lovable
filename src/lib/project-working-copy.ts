@@ -5,11 +5,11 @@ export const WORKING_COPY_CONFLICT_MESSAGE =
 export const MAX_WORKING_COPY_FILES = 100;
 const MAX_WORKING_COPY_PATH_LENGTH = 512;
 const MAX_WORKING_COPY_FILE_CHARACTERS = 1_000_000;
-const MAX_WORKING_COPY_TOTAL_CHARACTERS = 5_000_000;
+export const MAX_WORKING_COPY_TOTAL_CHARACTERS = 5_000_000;
 
 // Match the editor/model-set importer's canonical relative path policy
 // at the API boundary as well; direct calls cannot bypass UI validation.
-const MODEL_EXTENSION = /\.(?:dml|op|mncspec|cap|activity)$/i;
+const MODEL_EXTENSION = /\.(?:dml|op|mncspec|cap|activity|krl)$/i;
 const MODEL_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
 function isCanonicalModelPath(path: string): boolean {

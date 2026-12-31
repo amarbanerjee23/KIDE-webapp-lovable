@@ -140,4 +140,20 @@ describe("verified model-set exchange", () => {
     unsupported.format = "other/999";
     expect(importModelSet(JSON.stringify(unsupported)).ok).toBe(false);
   });
+
+  it("round-trips .krl knowledge models offline with SHA-256 verification", () => {
+    const krlSources = {
+      "knowledge/golden.krl": "model Golden\n",
+      "custom/Sensors.dml": "DataModel Sensors {\n}\n",
+    };
+    const exported = exportModelSet(krlSources, "2026-10-10T00:00:00Z");
+    expect(exported.files.find((file) => file.path === "knowledge/golden.krl")?.kind).toBe("krl");
+    const imported = importModelSet(JSON.stringify(exported));
+    expect(imported).toMatchObject({
+      ok: true,
+      problems: [],
+      sources: krlSources,
+      fileCount: 2,
+    });
+  });
 });

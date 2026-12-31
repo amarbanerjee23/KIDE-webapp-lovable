@@ -55,6 +55,12 @@ export const DSL_LANGUAGES: {
     label: "Activity workflow",
     description: "Ordered activities, conditions and failure continuations.",
   },
+  {
+    kind: "krl",
+    extension: ".krl",
+    label: "Knowledge rules",
+    description: "Knowledge facts, queries, templates and code generation target bindings.",
+  },
 ];
 
 /** Keywords per language, used for editor highlighting and completion. */
@@ -87,6 +93,11 @@ export const DSL_KEYWORDS: Record<DslKind, string[]> = {
     "time", "interruptedBy", "interrupts", "from", "if", "outcome", "is", "final", "result",
     "and", "or", "secs", "mins", "hrs", "days",
   ],
+  krl: [
+    "knowledge", "namespace", "fact", "query", "match", "where", "select", "template", "for",
+    "body", "target", "type", "output", "bind", "string", "integer", "decimal", "boolean",
+    "iri", "literal", "true", "false",
+  ],
 };
 
 export function dslKindForPath(path: string): DslKind | null {
@@ -96,6 +107,7 @@ export function dslKindForPath(path: string): DslKind | null {
   if (lower.endsWith(".mncspec")) return "mncspec";
   if (lower.endsWith(".cap")) return "cap";
   if (lower.endsWith(".activity")) return "activity";
+  if (lower.endsWith(".krl")) return "krl";
   return null;
 }
 
@@ -111,6 +123,8 @@ export function parseDsl(kind: DslKind, source: string): ParseResult {
       return parseCapability(source);
     case "activity":
       return parseActivity(source);
+    case "krl":
+      return { kind: "krl", ast: null, diagnostics: [], references: [] };
   }
 }
 
