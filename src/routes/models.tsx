@@ -117,9 +117,7 @@ function ModelLanguages() {
     }
 
     const client = new KrlLspClient(
-      resolveKrlLspConfig(
-        activeProject?.projectId ? { workspaceId: activeProject.projectId } : {},
-      ),
+      resolveKrlLspConfig(activeProject?.projectId ? { workspaceId: activeProject.projectId } : {}),
     );
     krlLspRef.current = client;
     const unsubStatus = client.onStatusChange(setKrlLspStatus);
@@ -262,7 +260,9 @@ function ModelLanguages() {
       diagnostic,
     })),
   );
-  const totalErrorCount = allProblems.filter((entry) => entry.diagnostic.severity === "error").length;
+  const totalErrorCount = allProblems.filter(
+    (entry) => entry.diagnostic.severity === "error",
+  ).length;
   const totalWarningCount = allProblems.filter(
     (entry) => entry.diagnostic.severity === "warning",
   ).length;

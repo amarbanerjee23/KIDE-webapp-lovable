@@ -139,7 +139,8 @@ const KEYWORD_DOCS: Record<string, string> = {
   interrupts: "The activity this one is allowed to interrupt.",
   time: "How long this step is expected to take.",
   final: "Ends the workflow and produces the named result.",
-  knowledge: "Root declaration of a KRL knowledge model containing namespaces, facts, queries, templates, and targets.",
+  knowledge:
+    "Root declaration of a KRL knowledge model containing namespaces, facts, queries, templates, and targets.",
   namespace: "Binds a short prefix to an ontology namespace IRI.",
   fact: "Declares a semantic triple (subject, predicate, object) in the KRL knowledge model.",
   query: "Declares a parameterized pattern-matching query over facts and knowledge triples.",

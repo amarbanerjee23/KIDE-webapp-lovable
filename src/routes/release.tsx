@@ -1,6 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Check, CircleAlert, Code2, Download, Package, ShieldCheck, TriangleAlert } from "lucide-react";
+import {
+  Check,
+  CircleAlert,
+  Code2,
+  Download,
+  Package,
+  ShieldCheck,
+  TriangleAlert,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EngineeringBackButton } from "@/components/kide/EngineeringBackButton";
@@ -167,7 +175,9 @@ function ReleaseCentre() {
       setKrlResult(outcome);
       if (outcome.status === "ok") {
         toast.success(`Generated ${outcome.artifacts.length} KRL artifact(s)`, {
-          description: outcome.fingerprint ? `Manifest ${outcome.fingerprint.slice(0, 12)}…` : undefined,
+          description: outcome.fingerprint
+            ? `Manifest ${outcome.fingerprint.slice(0, 12)}…`
+            : undefined,
         });
       } else if (outcome.status === "unavailable") {
         toast.warning("KIDE KRL codegen service unavailable", {

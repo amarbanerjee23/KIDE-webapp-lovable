@@ -10,11 +10,7 @@
 import type { Diagnostic, Severity } from "./ast";
 
 export type KrlLspConnectionStatus =
-  | "unconfigured"
-  | "connecting"
-  | "connected"
-  | "degraded"
-  | "offline";
+  "unconfigured" | "connecting" | "connected" | "degraded" | "offline";
 
 export interface KrlLspStatusSnapshot {
   status: KrlLspConnectionStatus;
@@ -97,10 +93,13 @@ function readEnv(key: string): string {
   return (env?.[key] ?? "").trim();
 }
 
-export function resolveKrlLspConfig(overrides: Partial<KrlLspClientConfig> = {}): KrlLspClientConfig {
+export function resolveKrlLspConfig(
+  overrides: Partial<KrlLspClientConfig> = {},
+): KrlLspClientConfig {
   const gatewayUrl = overrides.gatewayUrl ?? readEnv("VITE_KIDE_LSP_WS_URL");
   const accessToken = overrides.accessToken ?? readEnv("VITE_KIDE_BACKEND_TOKEN");
-  const workspaceId = overrides.workspaceId ?? (readEnv("VITE_KIDE_WORKSPACE_ID") || "kide-default");
+  const workspaceId =
+    overrides.workspaceId ?? (readEnv("VITE_KIDE_WORKSPACE_ID") || "kide-default");
   const config: KrlLspClientConfig = {
     workspaceId,
     requestTimeoutMs: overrides.requestTimeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -200,7 +199,9 @@ export class KrlLspClient {
   private nextId = 1;
   private readonly pending = new Map<number, PendingRequest>();
   private readonly documents = new Map<string, OpenDocumentState>();
-  private readonly diagnosticsListeners = new Set<(path: string, diagnostics: Diagnostic[]) => void>();
+  private readonly diagnosticsListeners = new Set<
+    (path: string, diagnostics: Diagnostic[]) => void
+  >();
   private readonly statusListeners = new Set<(snapshot: KrlLspStatusSnapshot) => void>();
   private statusSnapshot: KrlLspStatusSnapshot;
   private connectPromise: Promise<boolean> | null = null;

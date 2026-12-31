@@ -330,7 +330,9 @@ describe("KIDE stateless KRL code generation", () => {
     const malformed = await generateKrlCode("golden.krl", "model Golden\n", {
       baseUrl: "https://kide.example",
       fetchImpl: (async () =>
-        new Response(JSON.stringify({ artifacts: [{ path: 123 }] }), { status: 200 })) as typeof fetch,
+        new Response(JSON.stringify({ artifacts: [{ path: 123 }] }), {
+          status: 200,
+        })) as typeof fetch,
     });
     expect(malformed.status).toBe("error");
     expect(malformed.error).toContain("malformed artifact");

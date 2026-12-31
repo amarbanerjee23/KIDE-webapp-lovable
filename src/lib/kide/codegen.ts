@@ -918,7 +918,8 @@ export async function generateKrlCode(
         : manifestObj
           ? JSON.stringify(manifestObj, null, 2)
           : "";
-    const fingerprint = typeof raw.fingerprint === "string" ? raw.fingerprint : manifestObj?.fingerprint;
+    const fingerprint =
+      typeof raw.fingerprint === "string" ? raw.fingerprint : manifestObj?.fingerprint;
     const krlModelName =
       typeof raw.krlModelName === "string" ? raw.krlModelName : manifestObj?.krlModelName;
 
@@ -926,9 +927,7 @@ export async function generateKrlCode(
       fingerprint && krlModelName
         ? {
             schemaVersion: String(manifestObj?.schemaVersion ?? "1"),
-            toolchainVersion: String(
-              raw.toolchainVersion ?? manifestObj?.toolchainVersion ?? "1",
-            ),
+            toolchainVersion: String(raw.toolchainVersion ?? manifestObj?.toolchainVersion ?? "1"),
             fingerprint,
             krlModelName,
             targetVersions,
