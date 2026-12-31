@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   clearWorkspaceSaveState,
+  formatWorkspaceSaveLabel,
   getWorkspaceSaveState,
   isManualSaveRetryAvailable,
   isWorkspaceLoadFailure,
@@ -50,5 +51,19 @@ describe("workspace save state", () => {
       status: "error",
       message: "network unavailable",
     });
+  });
+
+  it("formats workspace save status labels consistently including load-error", () => {
+    expect(formatWorkspaceSaveLabel("saving")).toBe("Saving…");
+    expect(formatWorkspaceSaveLabel("saved")).toBe("Saved");
+    expect(formatWorkspaceSaveLabel("read-only")).toBe("Read-only");
+    expect(formatWorkspaceSaveLabel("offline")).toBe("Offline");
+    expect(formatWorkspaceSaveLabel("conflict")).toBe("Save conflict");
+    expect(formatWorkspaceSaveLabel("error")).toBe("Save failed");
+    expect(formatWorkspaceSaveLabel("loading")).toBe("Loading…");
+    expect(formatWorkspaceSaveLabel("load-error")).toBe("Load failed");
+    expect(formatWorkspaceSaveLabel("idle")).toBeNull();
+    expect(formatWorkspaceSaveLabel(null)).toBeNull();
+    expect(formatWorkspaceSaveLabel(undefined)).toBeNull();
   });
 });

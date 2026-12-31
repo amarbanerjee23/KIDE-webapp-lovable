@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { MonacoDslEditor } from "@/components/kide/MonacoDslEditor";
 import { WorkspaceFileActions } from "@/components/kide/WorkspaceFileActions";
+import { WorkspaceSaveRecoveryBanner } from "@/components/kide/WorkspaceSaveRecoveryBanner";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -36,12 +37,10 @@ import { buildWorkspaceLanguageIndex } from "@/lib/dsl/workspace-language-servic
 import { useActiveProject } from "@/lib/active-project";
 import { useWorkspaceAccess } from "@/lib/kide/workspace-access";
 import {
-  isManualSaveRetryAvailable,
+  formatWorkspaceSaveLabel,
   isWorkspaceLoadFailure,
   useWorkspaceSaveState,
 } from "@/lib/kide/workspace-save-state";
-import { requestWorkspaceSaveRetry } from "@/lib/kide/workspace-save-retry";
-import { exportModelSet } from "@/lib/kide/model-exchange";
 import { buildEngineeringDiagramBundle } from "@/lib/kide/engineering-diagrams";
 import { requestWorkspaceReload } from "@/lib/kide/workspace-reload";
 import {
@@ -95,27 +94,6 @@ function ModelLanguages() {
   const [confirmExampleLoad, setConfirmExampleLoad] = useState(false);
   const selectedExample =
     EXAMPLE_WORKSPACES.find((example) => example.id === selectedExampleId) ?? EXAMPLE_WORKSPACES[0];
-
-  const exportLocalBackup = () => {
-    try {
-      if (Object.keys(sources).length === 0) {
-        toast.error("This workspace has no models to export.");
-        return;
-      }
-      const doc = exportModelSet(sources);
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }),
-      );
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "kide-unsaved-model-backup.json";
-      link.click();
-      URL.revokeObjectURL(url);
-      toast.success("Local model backup exported. Keep this file until your project is saved.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not export model backup.");
-    }
-  };
 
   const downloadEngineeringDiagrams = () => {
     if (!activeProject || !accessReady) {
@@ -182,24 +160,7 @@ function ModelLanguages() {
   const canEdit = accessReady && workspaceAccess.canEdit;
   const activeSaveState =
     activeProject && saveState.projectId === activeProject.projectId ? saveState : null;
-  const saveLabel =
-    activeSaveState?.status === "saving"
-      ? "Saving…"
-      : activeSaveState?.status === "saved"
-        ? "Saved"
-        : activeSaveState?.status === "read-only"
-          ? "Read-only"
-          : activeSaveState?.status === "offline"
-            ? "Offline"
-            : activeSaveState?.status === "conflict"
-              ? "Save conflict"
-              : activeSaveState?.status === "error"
-                ? "Save failed"
-                : activeSaveState?.status === "loading"
-                  ? "Loading…"
-                  : activeSaveState?.status === "load-error"
-                    ? "Load failed"
-                    : null;
+  const saveLabel = formatWorkspaceSaveLabel(activeSaveState?.status);
 
   const allProblems = workspace.files.flatMap((file) =>
     file.diagnostics.map((diagnostic) => ({ path: file.path, diagnostic })),
@@ -233,7 +194,9 @@ function ModelLanguages() {
               aria-live="polite"
               title={activeSaveState?.message ?? undefined}
               className={`rounded border px-2 py-1 text-[11px] ${
-                activeSaveState?.status === "error" || activeSaveState?.status === "conflict"
+                activeSaveState?.status === "error" ||
+                activeSaveState?.status === "conflict" ||
+                activeSaveState?.status === "load-error"
                   ? "border-destructive/40 bg-destructive/10 text-destructive"
                   : activeSaveState?.status === "saving" || activeSaveState?.status === "offline"
                     ? "border-warning/40 bg-warning/10 text-warning"
@@ -299,29 +262,7 @@ function ModelLanguages() {
         </div>
       </header>
 
-      {activeSaveState &&
-        ["error", "offline", "conflict"].includes(activeSaveState.status) &&
-        workspaceAccess.status === "ready" && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-3 border-b border-destructive/30 bg-destructive/5 px-4 py-3 text-xs text-foreground"
-          >
-            <p className="min-w-0 flex-1">
-              <strong>These models are still in this browser and are not safely saved.</strong>{" "}
-              {activeSaveState.message ?? "Save your local models before leaving this project."}
-            </p>
-            {isManualSaveRetryAvailable(activeSaveState.status) && (
-              <Button variant="outline" size="sm" onClick={requestWorkspaceSaveRetry}>
-                Retry save (keep edits)
-              </Button>
-            )}
-            {workspace.files.length > 0 && (
-              <Button variant="outline" size="sm" onClick={exportLocalBackup}>
-                Export local backup
-              </Button>
-            )}
-          </div>
-        )}
+      <WorkspaceSaveRecoveryBanner />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[250px_minmax(0,1fr)]">
         <aside className="overflow-auto border-r border-border bg-sidebar p-3">

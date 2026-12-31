@@ -4,16 +4,28 @@ import { Button } from "@/components/ui/button";
 import { useActiveProject } from "@/lib/active-project";
 import { useWorkspaceAccess } from "@/lib/kide/workspace-access";
 import { requestWorkspaceReload } from "@/lib/kide/workspace-reload";
-import { useWorkspaceSaveState } from "@/lib/kide/workspace-save-state";
+import { isWorkspaceLoadFailure, useWorkspaceSaveState } from "@/lib/kide/workspace-save-state";
+import { cn } from "@/lib/utils";
 
-export function EngineeringWorkspaceGuard({ children }: { children: ReactNode }) {
+export function EngineeringWorkspaceGuard({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   const activeProject = useActiveProject();
   const workspaceAccess = useWorkspaceAccess();
   const saveState = useWorkspaceSaveState();
 
   if (!activeProject) {
     return (
-      <section className="rounded-lg border border-dashed border-border bg-card p-8 text-center">
+      <section
+        className={cn(
+          "rounded-lg border border-dashed border-border bg-card p-8 text-center",
+          className,
+        )}
+      >
         <h2 className="text-sm font-semibold">Choose a project first</h2>
         <p className="mx-auto mt-2 max-w-lg text-xs text-muted-foreground">
           This engineering view only uses the active project's saved workspace. KIDE will not
@@ -33,9 +45,14 @@ export function EngineeringWorkspaceGuard({ children }: { children: ReactNode })
 
   const activeSaveState = saveState.projectId === activeProject.projectId ? saveState : null;
 
-  if (activeSaveState?.status === "error") {
+  if (activeSaveState && isWorkspaceLoadFailure(activeSaveState.status)) {
     return (
-      <section className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center">
+      <section
+        className={cn(
+          "rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-center",
+          className,
+        )}
+      >
         <h2 className="text-sm font-semibold">Project workspace could not be loaded</h2>
         <p className="mx-auto mt-2 max-w-lg text-xs text-muted-foreground">
           {activeSaveState.message ??
@@ -55,7 +72,12 @@ export function EngineeringWorkspaceGuard({ children }: { children: ReactNode })
 
   if (activeSaveState?.status === "offline") {
     return (
-      <section className="rounded-lg border border-warning/40 bg-warning/5 p-6 text-center">
+      <section
+        className={cn(
+          "rounded-lg border border-warning/40 bg-warning/5 p-6 text-center",
+          className,
+        )}
+      >
         <h2 className="text-sm font-semibold">Project workspace is unavailable offline</h2>
         <p className="mx-auto mt-2 max-w-lg text-xs text-muted-foreground">
           {activeSaveState.message ??
@@ -66,7 +88,7 @@ export function EngineeringWorkspaceGuard({ children }: { children: ReactNode })
   }
 
   return (
-    <section className="rounded-lg border border-border bg-card p-6 text-center">
+    <section className={cn("rounded-lg border border-border bg-card p-6 text-center", className)}>
       <h2 className="text-sm font-semibold">Loading project workspace…</h2>
       <p className="mx-auto mt-2 max-w-lg text-xs text-muted-foreground">
         KIDE is loading the saved working copy before calculating engineering results.

@@ -52,9 +52,13 @@ grep -q 'status: offline ? "offline" : "load-error"' src/lib/kide/useWorkspacePe
   fail "initial workspace load failures must differ from failed autosaves"
 grep -q 'isWorkspaceLoadFailure(activeSaveState.status)' src/routes/models.tsx ||
   fail "autosave errors must never replace the in-memory model editor"
-grep -q 'requestWorkspaceSaveRetry' src/routes/models.tsx ||
-  fail "the model editor must retry saving without reloading and losing local edits"
-grep -q 'Export local backup' src/routes/models.tsx ||
+grep -q '<WorkspaceSaveRecoveryBanner' src/routes/models.tsx ||
+  fail "the model editor must mount the workspace save recovery banner"
+grep -q '<WorkspaceSaveRecoveryBanner' src/routes/designer.tsx ||
+  fail "the activity designer must mount the workspace save recovery banner"
+grep -q 'requestWorkspaceSaveRetry' src/components/kide/WorkspaceSaveRecoveryBanner.tsx ||
+  fail "the save recovery banner must retry saving without reloading and losing local edits"
+grep -q 'Export local backup' src/components/kide/WorkspaceSaveRecoveryBanner.tsx ||
   fail "unsaved or conflicted model sources must have a local recovery export"
 grep -q 'offline-model-recovery.spec.ts' playwright.config.ts ||
   fail "offline local export and reconnect must be in the configured browser matrix"

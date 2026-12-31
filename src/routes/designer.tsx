@@ -3,13 +3,15 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { CircleAlert, LayoutGrid, Plus, Redo2, Trash2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EngineeringBackButton } from "@/components/kide/EngineeringBackButton";
+import { EngineeringWorkspaceGuard } from "@/components/kide/EngineeringWorkspaceGuard";
+import { WorkspaceSaveRecoveryBanner } from "@/components/kide/WorkspaceSaveRecoveryBanner";
 import { parseActivity } from "@/lib/dsl";
 import { printActivityFile } from "@/lib/dsl/activity-printer";
 import type { ActivityFileNode } from "@/lib/dsl/ast";
 import { useActiveProject } from "@/lib/active-project";
 import { buildCatalogue } from "@/lib/kide/catalogue";
 import { useWorkspaceAccess } from "@/lib/kide/workspace-access";
-import { useWorkspaceSaveState } from "@/lib/kide/workspace-save-state";
+import { formatWorkspaceSaveLabel, useWorkspaceSaveState } from "@/lib/kide/workspace-save-state";
 import {
   NODE_HEIGHT,
   NODE_WIDTH,
@@ -61,22 +63,7 @@ function Designer() {
   const canEdit = accessReady && workspaceAccess.canEdit;
   const activeSaveState =
     activeProject && saveState.projectId === activeProject.projectId ? saveState : null;
-  const saveLabel =
-    activeSaveState?.status === "saving"
-      ? "Saving…"
-      : activeSaveState?.status === "saved"
-        ? "Saved"
-        : activeSaveState?.status === "read-only"
-          ? "Read-only"
-          : activeSaveState?.status === "offline"
-            ? "Offline"
-            : activeSaveState?.status === "conflict"
-              ? "Save conflict"
-              : activeSaveState?.status === "error"
-                ? "Save failed"
-                : activeSaveState?.status === "loading"
-                  ? "Loading…"
-                  : null;
+  const saveLabel = formatWorkspaceSaveLabel(activeSaveState?.status);
 
   const [positions, setPositions] = useState<Positions>({});
   const [selectedRaw, setSelected] = useState<string | null>(null);
@@ -193,45 +180,6 @@ function Designer() {
   const height = Math.max(640, ...graph.nodes.map((node) => node.y + NODE_HEIGHT + 80));
   const errors = parsed.diagnostics.filter((item) => item.severity === "error");
 
-  if (!activeProject) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-background p-8 text-foreground">
-        <div className="max-w-md text-center">
-          <h1 className="text-lg font-semibold">Select a project first</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            The activity designer only displays source files from the active project. KIDE does not
-            inject a demo workflow automatically.
-          </p>
-          <Button asChild className="mt-5">
-            <Link to="/projects">Choose project</Link>
-          </Button>
-        </div>
-      </main>
-    );
-  }
-
-  if (!activityFile) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-background p-8 text-foreground">
-        <div className="max-w-md text-center">
-          <h1 className="text-lg font-semibold">No activity workflow in this project</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Add or import an .activity model in the project workspace before opening the visual
-            designer.
-          </p>
-          <div className="mt-5 flex justify-center gap-2">
-            <Button asChild variant="outline">
-              <Link to="/projects">Projects</Link>
-            </Button>
-            <Button asChild>
-              <Link to="/models">Open model editor</Link>
-            </Button>
-          </div>
-        </div>
-      </main>
-    );
-  }
-
   return (
     <main className="flex h-screen flex-col bg-background text-foreground">
       <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-2">
@@ -239,8 +187,11 @@ function Designer() {
         <div>
           <h1 className="text-sm font-semibold">Activity designer</h1>
           <p className="text-[10px] text-muted-foreground">
-            {diagram?.name ?? "No diagram"} · {graph.nodes.length} steps · {graph.edges.length}{" "}
-            branches
+            {accessReady
+              ? `${diagram?.name ?? "No diagram"} · ${graph.nodes.length} steps · ${graph.edges.length} branches`
+              : activeProject
+                ? "Loading project workflow…"
+                : "No active project"}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
@@ -249,7 +200,9 @@ function Designer() {
               aria-live="polite"
               title={activeSaveState?.message ?? undefined}
               className={`mr-1 rounded border px-2 py-1 text-[11px] ${
-                activeSaveState?.status === "error" || activeSaveState?.status === "conflict"
+                activeSaveState?.status === "error" ||
+                activeSaveState?.status === "conflict" ||
+                activeSaveState?.status === "load-error"
                   ? "border-destructive/40 bg-destructive/10 text-destructive"
                   : activeSaveState?.status === "saving" || activeSaveState?.status === "offline"
                     ? "border-warning/40 bg-warning/10 text-warning"
@@ -305,255 +258,289 @@ function Designer() {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <aside className="flex max-h-48 w-full shrink-0 flex-col gap-3 overflow-auto border-b border-border bg-card/40 p-3 lg:max-h-none lg:w-64 lg:border-b-0 lg:border-r">
-          <div>
-            <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Capabilities
-            </h2>
-            <div className="space-y-1">
-              {catalogue.capabilities.map((entry) => (
-                <button
-                  key={entry.name}
-                  type="button"
-                  onClick={() => addFromCapability(entry.name)}
-                  disabled={!canEdit || !entry.eligible}
-                  className="flex w-full items-start gap-2 rounded-md border border-border bg-background p-2 text-left text-xs hover:border-primary disabled:opacity-50"
-                  title={
-                    !canEdit
-                      ? "Your project role is read-only."
-                      : entry.eligible
-                        ? "Add as a workflow step"
-                        : entry.reasons.join(" ")
-                  }
-                >
-                  <Plus className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                  <span>
-                    <span className="block font-medium">{entry.name}</span>
-                    <span className="block text-[10px] text-muted-foreground">
-                      {entry.componentInterface ?? "no device"} · {entry.commands.length} commands
-                    </span>
-                  </span>
-                </button>
-              ))}
+      <WorkspaceSaveRecoveryBanner />
+
+      <EngineeringWorkspaceGuard className="mx-auto my-8 w-[calc(100%-2rem)] max-w-2xl">
+        {!activityFile ? (
+          <div className="grid min-h-0 flex-1 place-items-center p-8 text-center">
+            <div className="max-w-md">
+              <h2 className="text-lg font-semibold">No activity workflow in this project</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Add or import an .activity model in the project workspace before opening the visual
+                designer.
+              </p>
+              <div className="mt-5 flex justify-center gap-2">
+                <Button asChild variant="outline">
+                  <Link to="/projects">Projects</Link>
+                </Button>
+                <Button asChild>
+                  <Link to="/models">Open model editor</Link>
+                </Button>
+              </div>
             </div>
           </div>
-
-          <div>
-            <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Problems
-            </h2>
-            {parsed.diagnostics.length === 0 ? (
-              <p className="text-[11px] text-muted-foreground">No problems in this workflow.</p>
-            ) : (
-              <ul className="space-y-1">
-                {parsed.diagnostics.map((item, index) => (
-                  <li
-                    key={`${item.code}-${index}`}
-                    className={`flex gap-1.5 rounded border p-1.5 text-[10px] ${
-                      item.severity === "error"
-                        ? "border-destructive/40 text-destructive"
-                        : "border-border text-muted-foreground"
-                    }`}
-                  >
-                    <CircleAlert className="mt-0.5 size-3 shrink-0" />
-                    <span>
-                      {item.message}
-                      <span className="block opacity-70">
-                        line {item.line}:{item.column}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </aside>
-
-        <section className="relative min-h-[28rem] min-w-0 flex-1 overflow-auto bg-[radial-gradient(circle,hsl(var(--border))_1px,transparent_1px)] [background-size:20px_20px]">
-          <div
-            ref={surface}
-            className="relative origin-top-left"
-            style={{ width, height, transform: `scale(${zoom})` }}
-            onPointerMove={onPointerMove}
-            onPointerUp={endDrag}
-            onPointerLeave={endDrag}
-            onClick={() => setLinking(null)}
-          >
-            <svg className="pointer-events-none absolute inset-0" width={width} height={height}>
-              <defs>
-                <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
-                  <path d="M0,0 L0,6 L7,3 z" fill="currentColor" />
-                </marker>
-              </defs>
-              {graph.edges.map((edge, edgeIndex) => {
-                const parallel = graph.edges.filter(
-                  (other) => other.from === edge.from && other.to === edge.to,
-                );
-                const rank = parallel.indexOf(edge) - (parallel.length - 1) / 2;
-                const from = graph.nodes.find((node) => node.id === edge.from);
-                const to = graph.nodes.find((node) => node.id === edge.to);
-                if (!from || !to) return null;
-                const x1 = from.x + NODE_WIDTH;
-                const y1 = from.y + NODE_HEIGHT / 2;
-                const x2 = to.x;
-                const y2 = to.y + NODE_HEIGHT / 2;
-                const bend = rank * 34;
-                const mid = (x1 + x2) / 2;
-                const color =
-                  edge.kind === "failure"
-                    ? "text-destructive"
-                    : edge.kind === "conditional"
-                      ? "text-amber-400"
-                      : "text-muted-foreground";
-                return (
-                  <g key={`${edge.id}-${edgeIndex}`} className={color}>
-                    <path
-                      d={`M${x1},${y1} C${mid},${y1 + bend} ${mid},${y2 + bend} ${x2},${y2}`}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.5}
-                      strokeDasharray={edge.kind === "failure" ? "5 4" : undefined}
-                      markerEnd="url(#arrow)"
-                    />
-                    {edge.label ? (
-                      <text
-                        x={mid}
-                        y={(y1 + y2) / 2 + bend - 6}
-                        textAnchor="middle"
-                        className="fill-current text-[10px]"
-                      >
-                        {edge.label}
-                      </text>
-                    ) : null}
-                  </g>
-                );
-              })}
-            </svg>
-
-            {graph.nodes.map((node) => (
-              <div
-                key={node.id}
-                onPointerDown={(event) => onPointerDown(event, node.id, node.x, node.y)}
-                style={{ left: node.x, top: node.y, width: NODE_WIDTH, height: NODE_HEIGHT }}
-                className={`absolute cursor-grab select-none rounded-md border bg-card p-2 shadow-sm ${
-                  selected === node.id ? "border-primary ring-1 ring-primary" : "border-border"
-                } ${linking === node.id ? "ring-2 ring-amber-400" : ""}`}
-              >
-                <div className="flex items-start justify-between gap-1">
-                  <span className="text-xs font-semibold">{node.id}</span>
-                  {node.duration ? (
-                    <span className="font-mono text-[10px] text-muted-foreground">
-                      {node.duration}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
-                  {node.description || node.performerKind}
-                </p>
-                <p className="mt-1 truncate font-mono text-[10px] text-primary">{node.performer}</p>
-                <button
-                  type="button"
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (canEdit) setLinking(linking === node.id ? null : node.id);
-                  }}
-                  disabled={!canEdit}
-                  title={canEdit ? "Draw a branch from this step" : "Read-only project"}
-                  className="absolute -right-2 top-1/2 size-4 -translate-y-1/2 rounded-full border border-border bg-background text-[9px] leading-none hover:border-primary"
-                >
-                  →
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <aside className="flex max-h-56 w-full shrink-0 flex-col gap-3 overflow-auto border-t border-border bg-card/40 p-3 lg:max-h-none lg:w-72 lg:border-l lg:border-t-0">
-          <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            {selected ? `Step: ${selected}` : "Select a step"}
-          </h2>
-          {selected ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLinking(selected)}
-                className="justify-start"
-                disabled={!canEdit}
-              >
-                Draw branch from here
-              </Button>
-              <div className="space-y-1">
-                <p className="text-[11px] text-muted-foreground">Outgoing branches</p>
-                {graph.edges
-                  .filter((edge) => edge.from === selected)
-                  .map((edge) => (
-                    <div
-                      key={edge.id}
-                      className="flex items-center justify-between rounded border border-border bg-background px-2 py-1 text-[11px]"
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <aside className="flex max-h-48 w-full shrink-0 flex-col gap-3 overflow-auto border-b border-border bg-card/40 p-3 lg:max-h-none lg:w-64 lg:border-b-0 lg:border-r">
+              <div>
+                <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Capabilities
+                </h2>
+                <div className="space-y-1">
+                  {catalogue.capabilities.map((entry) => (
+                    <button
+                      key={entry.name}
+                      type="button"
+                      onClick={() => addFromCapability(entry.name)}
+                      disabled={!canEdit || !entry.eligible}
+                      className="flex w-full items-start gap-2 rounded-md border border-border bg-background p-2 text-left text-xs hover:border-primary disabled:opacity-50"
+                      title={
+                        !canEdit
+                          ? "Your project role is read-only."
+                          : entry.eligible
+                            ? "Add as a workflow step"
+                            : entry.reasons.join(" ")
+                      }
                     >
+                      <Plus className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                       <span>
-                        {edge.kind === "failure" ? "⚠ " : ""}
-                        {edge.label || "always"} → {edge.to}
+                        <span className="block font-medium">{entry.name}</span>
+                        <span className="block text-[10px] text-muted-foreground">
+                          {entry.componentInterface ?? "no device"} · {entry.commands.length}{" "}
+                          commands
+                        </span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => mutate((current) => disconnect(current, edge.id))}
-                        disabled={!canEdit}
-                        className="text-muted-foreground hover:text-destructive disabled:opacity-40"
-                        aria-label={`Remove branch to ${edge.to}`}
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    </div>
+                    </button>
                   ))}
-                {graph.finals
-                  .filter((final) => final.from === selected)
-                  .map((final) => (
-                    <div
-                      key={final.id}
-                      className="rounded border border-emerald-500/40 bg-background px-2 py-1 text-[11px] text-emerald-400"
-                    >
-                      finishes: {final.label}
-                    </div>
-                  ))}
+                </div>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="justify-start text-destructive"
-                disabled={!canEdit}
-                onClick={() => {
-                  mutate((current) => removeActivity(current, selected));
-                  setSelected(null);
-                }}
-              >
-                <Trash2 />
-                Delete step
-              </Button>
-            </>
-          ) : (
-            <p className="text-[11px] text-muted-foreground">
-              {canEdit
-                ? "Drag steps to arrange them, use the arrow handle to draw a branch, and add a capability from the left to create a new step. Dashed red branches are failure paths."
-                : "Your project role is read-only. You can inspect the workflow, problems, layout, and source without changing project content."}
-            </p>
-          )}
 
-          <div className="mt-auto space-y-1">
-            <p className="text-[11px] text-muted-foreground">
-              {errors.length === 0
-                ? "Workflow source is valid."
-                : `${errors.length} error(s) in the workflow source.`}
-            </p>
-            <Button asChild variant="ghost" size="sm" className="w-full justify-start">
-              <Link to="/models">Open the source editor</Link>
-            </Button>
+              <div>
+                <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Problems
+                </h2>
+                {parsed.diagnostics.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground">No problems in this workflow.</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {parsed.diagnostics.map((item, index) => (
+                      <li
+                        key={`${item.code}-${index}`}
+                        className={`flex gap-1.5 rounded border p-1.5 text-[10px] ${
+                          item.severity === "error"
+                            ? "border-destructive/40 text-destructive"
+                            : "border-border text-muted-foreground"
+                        }`}
+                      >
+                        <CircleAlert className="mt-0.5 size-3 shrink-0" />
+                        <span>
+                          {item.message}
+                          <span className="block opacity-70">
+                            line {item.line}:{item.column}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </aside>
+
+            <section className="relative min-h-[28rem] min-w-0 flex-1 overflow-auto bg-[radial-gradient(circle,hsl(var(--border))_1px,transparent_1px)] [background-size:20px_20px]">
+              <div
+                ref={surface}
+                className="relative origin-top-left"
+                style={{ width, height, transform: `scale(${zoom})` }}
+                onPointerMove={onPointerMove}
+                onPointerUp={endDrag}
+                onPointerLeave={endDrag}
+                onClick={() => setLinking(null)}
+              >
+                <svg className="pointer-events-none absolute inset-0" width={width} height={height}>
+                  <defs>
+                    <marker
+                      id="arrow"
+                      markerWidth="8"
+                      markerHeight="8"
+                      refX="7"
+                      refY="3"
+                      orient="auto"
+                    >
+                      <path d="M0,0 L0,6 L7,3 z" fill="currentColor" />
+                    </marker>
+                  </defs>
+                  {graph.edges.map((edge, edgeIndex) => {
+                    const parallel = graph.edges.filter(
+                      (other) => other.from === edge.from && other.to === edge.to,
+                    );
+                    const rank = parallel.indexOf(edge) - (parallel.length - 1) / 2;
+                    const from = graph.nodes.find((node) => node.id === edge.from);
+                    const to = graph.nodes.find((node) => node.id === edge.to);
+                    if (!from || !to) return null;
+                    const x1 = from.x + NODE_WIDTH;
+                    const y1 = from.y + NODE_HEIGHT / 2;
+                    const x2 = to.x;
+                    const y2 = to.y + NODE_HEIGHT / 2;
+                    const bend = rank * 34;
+                    const mid = (x1 + x2) / 2;
+                    const color =
+                      edge.kind === "failure"
+                        ? "text-destructive"
+                        : edge.kind === "conditional"
+                          ? "text-amber-400"
+                          : "text-muted-foreground";
+                    return (
+                      <g key={`${edge.id}-${edgeIndex}`} className={color}>
+                        <path
+                          d={`M${x1},${y1} C${mid},${y1 + bend} ${mid},${y2 + bend} ${x2},${y2}`}
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={1.5}
+                          strokeDasharray={edge.kind === "failure" ? "5 4" : undefined}
+                          markerEnd="url(#arrow)"
+                        />
+                        {edge.label ? (
+                          <text
+                            x={mid}
+                            y={(y1 + y2) / 2 + bend - 6}
+                            textAnchor="middle"
+                            className="fill-current text-[10px]"
+                          >
+                            {edge.label}
+                          </text>
+                        ) : null}
+                      </g>
+                    );
+                  })}
+                </svg>
+
+                {graph.nodes.map((node) => (
+                  <div
+                    key={node.id}
+                    onPointerDown={(event) => onPointerDown(event, node.id, node.x, node.y)}
+                    style={{ left: node.x, top: node.y, width: NODE_WIDTH, height: NODE_HEIGHT }}
+                    className={`absolute cursor-grab select-none rounded-md border bg-card p-2 shadow-sm ${
+                      selected === node.id ? "border-primary ring-1 ring-primary" : "border-border"
+                    } ${linking === node.id ? "ring-2 ring-amber-400" : ""}`}
+                  >
+                    <div className="flex items-start justify-between gap-1">
+                      <span className="text-xs font-semibold">{node.id}</span>
+                      {node.duration ? (
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {node.duration}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
+                      {node.description || node.performerKind}
+                    </p>
+                    <p className="mt-1 truncate font-mono text-[10px] text-primary">
+                      {node.performer}
+                    </p>
+                    <button
+                      type="button"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (canEdit) setLinking(linking === node.id ? null : node.id);
+                      }}
+                      disabled={!canEdit}
+                      title={canEdit ? "Draw a branch from this step" : "Read-only project"}
+                      className="absolute -right-2 top-1/2 size-4 -translate-y-1/2 rounded-full border border-border bg-background text-[9px] leading-none hover:border-primary"
+                    >
+                      →
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <aside className="flex max-h-56 w-full shrink-0 flex-col gap-3 overflow-auto border-t border-border bg-card/40 p-3 lg:max-h-none lg:w-72 lg:border-l lg:border-t-0">
+              <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {selected ? `Step: ${selected}` : "Select a step"}
+              </h2>
+              {selected ? (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setLinking(selected)}
+                    className="justify-start"
+                    disabled={!canEdit}
+                  >
+                    Draw branch from here
+                  </Button>
+                  <div className="space-y-1">
+                    <p className="text-[11px] text-muted-foreground">Outgoing branches</p>
+                    {graph.edges
+                      .filter((edge) => edge.from === selected)
+                      .map((edge) => (
+                        <div
+                          key={edge.id}
+                          className="flex items-center justify-between rounded border border-border bg-background px-2 py-1 text-[11px]"
+                        >
+                          <span>
+                            {edge.kind === "failure" ? "⚠ " : ""}
+                            {edge.label || "always"} → {edge.to}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => mutate((current) => disconnect(current, edge.id))}
+                            disabled={!canEdit}
+                            className="text-muted-foreground hover:text-destructive disabled:opacity-40"
+                            aria-label={`Remove branch to ${edge.to}`}
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        </div>
+                      ))}
+                    {graph.finals
+                      .filter((final) => final.from === selected)
+                      .map((final) => (
+                        <div
+                          key={final.id}
+                          className="rounded border border-emerald-500/40 bg-background px-2 py-1 text-[11px] text-emerald-400"
+                        >
+                          finishes: {final.label}
+                        </div>
+                      ))}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="justify-start text-destructive"
+                    disabled={!canEdit}
+                    onClick={() => {
+                      mutate((current) => removeActivity(current, selected));
+                      setSelected(null);
+                    }}
+                  >
+                    <Trash2 />
+                    Delete step
+                  </Button>
+                </>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">
+                  {canEdit
+                    ? "Drag steps to arrange them, use the arrow handle to draw a branch, and add a capability from the left to create a new step. Dashed red branches are failure paths."
+                    : "Your project role is read-only. You can inspect the workflow, problems, layout, and source without changing project content."}
+                </p>
+              )}
+
+              <div className="mt-auto space-y-1">
+                <p className="text-[11px] text-muted-foreground">
+                  {errors.length === 0
+                    ? "Workflow source is valid."
+                    : `${errors.length} error(s) in the workflow source.`}
+                </p>
+                <Button asChild variant="ghost" size="sm" className="w-full justify-start">
+                  <Link to="/models">Open the source editor</Link>
+                </Button>
+              </div>
+            </aside>
           </div>
-        </aside>
-      </div>
+        )}
+      </EngineeringWorkspaceGuard>
     </main>
   );
 }
