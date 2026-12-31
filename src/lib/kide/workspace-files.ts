@@ -72,14 +72,50 @@ export function starterSourceForKind(kind: DslKind, path: string): string {
 
   switch (kind) {
     case "dml":
-      return `DataModel ${name} {\n}\n`;
+      return `DataModel ${name} {\n  primitives { string status }\n}\n`;
     case "op":
-      return `Operation ${name}() {\n}\n`;
+      return `Operation ${name}(string input) {\n  return string result\n}\n`;
     case "mncspec":
-      return `Model ${name}\n\nInterfaceDescription Device {\n}\n`;
+      return [
+        `Model ${name}`,
+        "",
+        `InterfaceDescription ${name}Device {`,
+        "  commands {",
+        "    Execute[]",
+        "  }",
+        "  responses {",
+        "    Completed[]",
+        "  }",
+        "  alarms {",
+        "    Publish FaultAlarm[]",
+        "  }",
+        "}",
+        "",
+      ].join("\n");
     case "cap":
-      return `Capability ${name} compatible component interface Device {\n}\n`;
+      return [
+        `Capability ${name} compatible component interface Device {`,
+        "  providesControlCapabilities {",
+        "    fireable commands : Execute",
+        "    raised alarms : FaultAlarm",
+        "  }",
+        "  providesOutcomes {",
+        "    receivable responses Completed",
+        "  }",
+        "}",
+        "",
+      ].join("\n");
     case "activity":
-      return `ActivityDiagram ${name}\nhas activities {\n}\n`;
+      return [
+        `ActivityDiagram ${name}`,
+        "has activities {",
+        `  Activity Start${name} {`,
+        '    description : "Initial workflow step"',
+        '    requireCapability : "PrimaryCapability"',
+        "    time : 10.0 secs",
+        "  }",
+        "}",
+        "",
+      ].join("\n");
   }
 }

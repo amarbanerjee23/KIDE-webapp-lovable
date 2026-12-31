@@ -69,8 +69,23 @@ describe("browser workspace file lifecycle", () => {
     ["mncspec", "plant.mncspec"],
     ["cap", "navigate.cap"],
     ["activity", "mission.activity"],
-  ] as Array<[DslKind, string]>)("generates a parseable %s starter", (kind, path) => {
-    const result = parseDsl(kind, starterSourceForKind(kind, path));
-    expect(result.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
+  ] as Array<[DslKind, string]>)(
+    "generates a parseable %s starter without warnings",
+    (kind, path) => {
+      const source = starterSourceForKind(kind, path);
+      const result = parseDsl(kind, source);
+      expect(result.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
+      expect(result.diagnostics.filter((item) => item.severity === "warning")).toEqual([]);
+    },
+  );
+
+  it("seeds valid non-empty starter definitions for capabilities and workflows", () => {
+    const cap = starterSourceForKind("cap", "navigate.cap");
+    expect(cap).toContain("providesControlCapabilities");
+    expect(cap).toContain("providesOutcomes");
+
+    const activity = starterSourceForKind("activity", "mission.activity");
+    expect(activity).toContain("Activity StartMission");
+    expect(activity).toContain("requireCapability");
   });
 });
