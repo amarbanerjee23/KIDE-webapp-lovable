@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import {
   exportModelSet,
+  exportProjectArchive,
   importModelSet,
+  importProjectArchive,
+  isAcceptableArchiveSize,
   isAcceptableModelSetSize,
+  MAX_ARCHIVE_BYTES,
+  MAX_ARCHIVE_FILE_BYTES,
+  MAX_ARCHIVE_FILES,
   MAX_MODEL_SET_IMPORT_BYTES,
 } from "@/lib/kide/model-exchange";
 import { sha256 } from "@/lib/kide/sha256";
@@ -140,4 +147,149 @@ describe("verified model-set exchange", () => {
     unsupported.format = "other/999";
     expect(importModelSet(JSON.stringify(unsupported)).ok).toBe(false);
   });
+});
+
+describe("native KIDE ZIP archive exchange", () => {
+  const fullDslSources = {
+    "models/golden.dml": "Package Golden\nDataModel Payload {\n  primitives { int value }\n}\n",
+    "models/golden.op": "Operation Inspect() {\n}\n",
+    "models/golden.mncspec":
+      "Model Golden\nInterfaceDescription Device {\n  commands {\n    Start[]\n  }\n  events {\n    Publish Ready[]\n  }\n}\n",
+    "models/golden.cap":
+      "Capability Observe compatible component interface Device {\n  providesControlCapabilities {\n    fireable commands : Start\n    receivable events : Ready\n  }\n}\n",
+    "models/golden.activity":
+      "ActivityDiagram GoldenWorkflow\nhas activities {\n  Activity ObserveStep {\n    requireCapability : Observe { Start, Ready }\n    nextActivity : ObserveStep\n  }\n}\n",
+  };
+
+  it("round-trips all six DSL extensions, .kide/knowledge/traces.json, and .notation sidecars byte-for-byte", () => {
+    const krlBytes = strToU8(
+      'knowledge GoldenKrl {\n  namespace kide = "https://kide.dev/ontology/v1#";\n}\n',
+    );
+    const tracesBytes = strToU8(
+      JSON.stringify({ revision: 3, links: [{ id: "t1", modelPath: "models/golden.activity" }] }),
+    );
+    const notationBytes = new Uint8Array([
+      0x7b, 0x22, 0x78, 0x22, 0x3a, 0x34, 0x32, 0x7d, 0x00, 0xff,
+    ]);
+
+    const initialZip = zipSync(
+      {
+        "models/golden.dml": strToU8(fullDslSources["models/golden.dml"]),
+        "models/golden.op": strToU8(fullDslSources["models/golden.op"]),
+        "models/golden.mncspec": strToU8(fullDslSources["models/golden.mncspec"]),
+        "models/golden.cap": strToU8(fullDslSources["models/golden.cap"]),
+        "models/golden.activity": strToU8(fullDslSources["models/golden.activity"]),
+        "models/golden.krl": krlBytes,
+        ".kide/knowledge/traces.json": tracesBytes,
+        "models/golden.activity.notation": notationBytes,
+      },
+      { level: 6 },
+    );
+
+    const imported = importProjectArchive(initialZip);
+    expect(imported.ok).toBe(true);
+    expect(imported.problems).toEqual([]);
+    expect(imported.fileCount).toBe(5);
+    expect(imported.sidecarCount).toBe(3);
+    expect(imported.sources).toEqual(fullDslSources);
+    expect(imported.sidecars["models/golden.krl"]).toEqual(krlBytes);
+    expect(imported.sidecars[".kide/knowledge/traces.json"]).toEqual(tracesBytes);
+    expect(imported.sidecars["models/golden.activity.notation"]).toEqual(notationBytes);
+
+    // Edit an editable model and export back to ZIP; sidecars must remain identical.
+    const editedSources = {
+      ...imported.sources,
+      "models/golden.op": "Operation InspectUpdated() {\n}\n",
+    };
+    const reexported = exportProjectArchive(editedSources, imported.sidecars);
+    const unpacked = unzipSync(reexported);
+    expect(Object.keys(unpacked).sort()).toEqual([
+      ".kide/knowledge/traces.json",
+      "models/golden.activity",
+      "models/golden.activity.notation",
+      "models/golden.cap",
+      "models/golden.dml",
+      "models/golden.krl",
+      "models/golden.mncspec",
+      "models/golden.op",
+    ]);
+    expect(unpacked["models/golden.krl"]).toEqual(krlBytes);
+    expect(unpacked[".kide/knowledge/traces.json"]).toEqual(tracesBytes);
+    expect(unpacked["models/golden.activity.notation"]).toEqual(notationBytes);
+    expect(new TextDecoder().decode(unpacked["models/golden.op"])).toBe(
+      "Operation InspectUpdated() {\n}\n",
+    );
+  });
+
+  it("rejects malformed ZIPs, path traversal, absolute paths, and .metadata/ entries", () => {
+    const malformed = importProjectArchive(strToU8("not a zip archive"));
+    expect(malformed.ok).toBe(false);
+    expect(malformed.problems[0]).toMatch(/not a valid KIDE ZIP archive/i);
+
+    const traversal = importProjectArchive(zipSync({ "../escape.dml": strToU8("DataModel A {}") }));
+    expect(traversal.ok).toBe(false);
+    expect(traversal.problems[0]).toMatch(/traversal/i);
+
+    const absolute = importProjectArchive(zipSync({ "/abs.dml": strToU8("DataModel A {}") }));
+    expect(absolute.ok).toBe(false);
+    expect(absolute.problems[0]).toMatch(/absolute/i);
+
+    const metadata = importProjectArchive(
+      zipSync({ ".metadata/workspace.properties": strToU8("k=v") }),
+    );
+    expect(metadata.ok).toBe(false);
+    expect(metadata.problems[0]).toMatch(/workspace metadata/i);
+
+    const duplicate = importProjectArchive(
+      zipSync({ "a/Model.dml": strToU8("a"), "a/model.dml": strToU8("b") }),
+    );
+    expect(duplicate.ok).toBe(false);
+    expect(duplicate.problems[0]).toMatch(/duplicate path/i);
+  });
+
+  it("enforces KIDE compressed, per-file, expanded, and file-count archive limits", () => {
+    expect(isAcceptableArchiveSize(0)).toBe(true);
+    expect(isAcceptableArchiveSize(MAX_ARCHIVE_BYTES)).toBe(true);
+    expect(isAcceptableArchiveSize(MAX_ARCHIVE_BYTES + 1)).toBe(false);
+    expect(isAcceptableArchiveSize(-1)).toBe(false);
+
+    // >10 MiB compressed limit
+    const oversizedCompressed = new Uint8Array(MAX_ARCHIVE_BYTES + 1);
+    oversizedCompressed[0] = 0x50;
+    oversizedCompressed[1] = 0x4b;
+    oversizedCompressed[2] = 0x03;
+    oversizedCompressed[3] = 0x04;
+    const tooLargeZip = importProjectArchive(oversizedCompressed);
+    expect(tooLargeZip.ok).toBe(false);
+    expect(tooLargeZip.problems[0]).toMatch(/10 MiB/i);
+
+    // >2 MiB per-file limit (compresses tiny because of repeated bytes)
+    const oversizedEntry = zipSync(
+      { "big.notation": new Uint8Array(MAX_ARCHIVE_FILE_BYTES + 1) },
+      { level: 1 },
+    );
+    const tooLargeEntry = importProjectArchive(oversizedEntry);
+    expect(tooLargeEntry.ok).toBe(false);
+    expect(tooLargeEntry.problems[0]).toMatch(/too large/i);
+
+    // >20 MiB expanded limit (11 files * 2 MiB = 22 MiB expanded, tiny compressed)
+    const expandedEntries: Record<string, Uint8Array> = {};
+    const twoMiB = new Uint8Array(MAX_ARCHIVE_FILE_BYTES);
+    for (let i = 0; i < 11; i += 1) {
+      expandedEntries[`sidecar-${i}.notation`] = twoMiB;
+    }
+    const tooExpanded = importProjectArchive(zipSync(expandedEntries, { level: 1 }));
+    expect(tooExpanded.ok).toBe(false);
+    expect(tooExpanded.problems[0]).toMatch(/20 MiB/i);
+
+    // >1000 files limit
+    const manyEntries: Record<string, Uint8Array> = {};
+    const tiny = strToU8("x");
+    for (let i = 0; i < MAX_ARCHIVE_FILES + 1; i += 1) {
+      manyEntries[`s/f${i}.notation`] = tiny;
+    }
+    const tooManyFiles = importProjectArchive(zipSync(manyEntries, { level: 0 }));
+    expect(tooManyFiles.ok).toBe(false);
+    expect(tooManyFiles.problems[0]).toMatch(/too many files/i);
+  }, 20_000);
 });

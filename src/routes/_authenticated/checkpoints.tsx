@@ -21,11 +21,22 @@ import { useWorkspaceAccess } from "@/lib/kide/workspace-access";
 import { useWorkspaceSaveState } from "@/lib/kide/workspace-save-state";
 import { createProject, listCheckpoints, saveCheckpoint } from "@/lib/projects.functions";
 import { WORKING_COPY_LABEL } from "@/lib/project-working-copy";
+import {
+  clearProjectSidecars,
+  getProjectSidecars,
+  setProjectSidecars,
+  useProjectSidecars,
+} from "@/lib/project-sidecars";
 import { linkFrom, replaceWorkspaceSources, useWorkspaceSources } from "@/lib/kide/workspace-store";
 import {
   exportModelSet,
+  exportProjectArchive,
   importModelSet,
+  importProjectArchive,
+  isAcceptableArchiveSize,
   isAcceptableModelSetSize,
+  isZipArchiveBytes,
+  type ArchiveImportOutcome,
   type ImportOutcome,
 } from "@/lib/kide/model-exchange";
 
@@ -52,6 +63,8 @@ type Checkpoint = Awaited<ReturnType<typeof listCheckpoints>>[number];
 function CheckpointsPage() {
   const sources = useWorkspaceSources();
   const selection = useProjectSelection();
+  const sidecars = useProjectSidecars(selection.projectId);
+  const sidecarCount = Object.keys(sidecars).length;
   const access = useWorkspaceAccess();
   const saveState = useWorkspaceSaveState();
   const save = useServerFn(saveCheckpoint);
@@ -64,7 +77,9 @@ function CheckpointsPage() {
   const [busy, setBusy] = useState(false);
   const checkpointsGeneration = useRef(0);
   const [pendingRestore, setPendingRestore] = useState<Checkpoint | null>(null);
-  const [pendingImport, setPendingImport] = useState<ImportOutcome | null>(null);
+  const [pendingImport, setPendingImport] = useState<
+    (ImportOutcome & { sidecars?: Record<string, Uint8Array>; sidecarCount?: number }) | null
+  >(null);
   const canCreateProject =
     !selection.projectsLoading &&
     !selection.error &&
@@ -144,10 +159,19 @@ function CheckpointsPage() {
         return;
       }
       replaceWorkspaceSources(pendingRestore.sources);
+      clearProjectSidecars(selection.projectId);
       toast.success(`Restored "${pendingRestore.label}".`);
     } else if (pendingImport) {
       replaceWorkspaceSources(pendingImport.sources);
-      toast.success(`Imported ${pendingImport.fileCount} models.`);
+      if (pendingImport.sidecars && Object.keys(pendingImport.sidecars).length > 0) {
+        setProjectSidecars(selection.projectId, pendingImport.sidecars, pendingImport.sources);
+        toast.success(
+          `Imported ${pendingImport.fileCount} models and ${pendingImport.sidecarCount ?? 0} KIDE sidecars.`,
+        );
+      } else {
+        clearProjectSidecars(selection.projectId);
+        toast.success(`Imported ${pendingImport.fileCount} models.`);
+      }
     }
     setPendingRestore(null);
     setPendingImport(null);
@@ -170,13 +194,82 @@ function CheckpointsPage() {
     }
   };
 
+  const exportArchive = () => {
+    try {
+      const currentSidecars = getProjectSidecars(selection.projectId);
+      const zipBytes = exportProjectArchive(sources, currentSidecars);
+      const copy = new Uint8Array(zipBytes.byteLength);
+      copy.set(zipBytes);
+      const url = URL.createObjectURL(new Blob([copy], { type: "application/zip" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "kide-project.zip";
+      link.click();
+      URL.revokeObjectURL(url);
+      const preserved = Object.keys(currentSidecars).length;
+      const modelCount = Object.keys(sources).length;
+      toast.success(
+        preserved > 0
+          ? `Exported ${modelCount} models and ${preserved} sidecars to KIDE ZIP.`
+          : `Exported ${modelCount} models to KIDE ZIP.`,
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not export the KIDE ZIP archive.",
+      );
+    }
+  };
+
   const importSet = async (file: File) => {
     const targetProjectId = selection.projectId;
+    const isZipCandidate = file.name.toLowerCase().endsWith(".zip");
+    if (isZipCandidate) {
+      if (!isAcceptableArchiveSize(file.size)) {
+        toast.error("Archive exceeds the 10 MiB compressed upload limit.");
+        return;
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const outcome: ArchiveImportOutcome = importProjectArchive(bytes);
+      if (getActiveProject()?.projectId !== targetProjectId) {
+        toast.error("The active project changed while reading the archive. Retry the import.");
+        return;
+      }
+      if (!outcome.ok) {
+        toast.error(outcome.problems[0] ?? "This KIDE ZIP archive could not be imported.");
+        return;
+      }
+      if (!canEdit) {
+        toast.error("This project is read-only or has unsaved changes.");
+        return;
+      }
+      setPendingImport(outcome);
+      return;
+    }
+
     if (!isAcceptableModelSetSize(file.size)) {
       toast.error("Model set is too large (maximum 40 MiB).");
       return;
     }
-    const outcome = importModelSet(await file.text());
+    const rawBytes = new Uint8Array(await file.arrayBuffer());
+    if (isZipArchiveBytes(rawBytes)) {
+      const outcome = importProjectArchive(rawBytes);
+      if (getActiveProject()?.projectId !== targetProjectId) {
+        toast.error("The active project changed while reading the archive. Retry the import.");
+        return;
+      }
+      if (!outcome.ok) {
+        toast.error(outcome.problems[0] ?? "This KIDE ZIP archive could not be imported.");
+        return;
+      }
+      if (!canEdit) {
+        toast.error("This project is read-only or has unsaved changes.");
+        return;
+      }
+      setPendingImport(outcome);
+      return;
+    }
+
+    const outcome = importModelSet(new TextDecoder("utf-8").decode(rawBytes));
     if (getActiveProject()?.projectId !== targetProjectId) {
       toast.error("The active project changed while reading the model set. Retry the import.");
       return;
@@ -363,7 +456,42 @@ function CheckpointsPage() {
                 />
               </label>
             </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={exportArchive}
+              disabled={
+                !selection.projectId ||
+                !access.projectId ||
+                access.projectId !== selection.projectId
+              }
+            >
+              <Download className="size-4" /> Export KIDE ZIP
+            </Button>
+            <Button size="sm" variant="secondary" asChild disabled={!canEdit}>
+              <label className="cursor-pointer">
+                <Upload className="size-4" /> Import KIDE ZIP
+                <input
+                  type="file"
+                  accept=".zip,application/zip"
+                  className="hidden"
+                  aria-label="Choose KIDE project ZIP archive"
+                  disabled={!canEdit}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void importSet(file);
+                  }}
+                />
+              </label>
+            </Button>
           </div>
+          {sidecarCount > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Preserving {sidecarCount} KIDE sidecar file{sidecarCount === 1 ? "" : "s"} (.krl,
+              .kide/knowledge, .notation) for the next ZIP export.
+            </p>
+          )}
         </section>
 
         <section>
@@ -422,7 +550,9 @@ function CheckpointsPage() {
               <AlertDialogDescription>
                 {pendingRestore
                   ? `Restore "${pendingRestore.label}" exactly as saved?`
-                  : `Import ${pendingImport?.fileCount ?? 0} verified model files?`}{" "}
+                  : pendingImport?.sidecarCount
+                    ? `Import ${pendingImport.fileCount} verified model files and preserve ${pendingImport.sidecarCount} KIDE sidecar files (.krl, .kide/knowledge, .notation)?`
+                    : `Import ${pendingImport?.fileCount ?? 0} verified model files?`}{" "}
                 All current model files will be replaced, including any files not present in the
                 selected set. This cannot be undone unless you have a previous checkpoint.
               </AlertDialogDescription>

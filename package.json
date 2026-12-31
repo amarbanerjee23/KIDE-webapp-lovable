@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test:unit": "vitest run",
+    "test:conformance": "vitest run --config vitest.conformance.config.ts",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:ci": "bun run test:unit && bun run test:coverage"
@@ -58,6 +59,7 @@
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
     "embla-carousel-react": "^8.6.0",
+    "fflate": "0.8.2",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.575.0",
     "monaco-editor": "^0.56.0",
