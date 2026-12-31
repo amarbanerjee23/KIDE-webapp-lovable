@@ -58,13 +58,7 @@ export interface Named extends SourceRange {
 /* Data model (Dml.xtext)                                              */
 /* ------------------------------------------------------------------ */
 
-export type PrimitiveValueType =
-  | "int"
-  | "boolean"
-  | "float"
-  | "string"
-  | "object"
-  | "date";
+export type PrimitiveValueType = "int" | "boolean" | "float" | "string" | "object" | "date";
 
 export const PRIMITIVE_VALUE_TYPES: PrimitiveValueType[] = [
   "int",
@@ -500,7 +494,8 @@ export interface KrlTargetNode extends Named {
   bindings: KrlBindingNode[];
 }
 
-export type KrlDeclarationNode = KrlNamespaceNode | KrlFactNode | KrlQueryNode | KrlTemplateNode | KrlTargetNode;
+export type KrlDeclarationNode =
+  KrlNamespaceNode | KrlFactNode | KrlQueryNode | KrlTemplateNode | KrlTargetNode;
 
 export interface KnowledgeModelNode extends Named {
   node: "KnowledgeModel";
