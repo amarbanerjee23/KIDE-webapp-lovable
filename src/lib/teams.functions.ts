@@ -100,7 +100,7 @@ export const getWorkspace = createServerFn({ method: "GET" })
 
 export const updateProfile = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator(
+  .validator(
     (input: { displayName: string; jobTitle: string; density: string; theme: string }) => input,
   )
   .handler(async ({ data, context }) => {
@@ -131,7 +131,7 @@ export const updateProfile = createServerFn({ method: "POST" })
 
 export const createOrganization = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { name: string }) => input)
+  .validator((input: { name: string }) => input)
   .handler(async ({ data, context }) => {
     const name = data.name.trim().slice(0, 80);
     if (!name) throw new Error("Please enter an organization name.");
@@ -163,7 +163,7 @@ export const createOrganization = createServerFn({ method: "POST" })
 
 export const getOrganization = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { organizationId: string }) => input)
+  .validator((input: { organizationId: string }) => input)
   .handler(async ({ data, context }) => {
     const myRole = await requireOrganizationAccess(context.db, context.userId, data.organizationId);
 
@@ -270,7 +270,7 @@ export const getOrganization = createServerFn({ method: "POST" })
 
 export const inviteMember = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { organizationId: string; email: string; role: Role }) => input)
+  .validator((input: { organizationId: string; email: string; role: Role }) => input)
   .handler(async ({ data, context }) => {
     const email = data.email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
@@ -307,7 +307,7 @@ export const inviteMember = createServerFn({ method: "POST" })
 
 export const revokeInvitation = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { organizationId: string; invitationId: string }) => input)
+  .validator((input: { organizationId: string; invitationId: string }) => input)
   .handler(async ({ data, context }) => {
     await requireOrganizationAccess(context.db, context.userId, data.organizationId, ADMIN_ROLES);
 
@@ -332,7 +332,7 @@ export const revokeInvitation = createServerFn({ method: "POST" })
 
 export const changeMemberRole = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { organizationId: string; memberRoleId: string; role: Role }) => input)
+  .validator((input: { organizationId: string; memberRoleId: string; role: Role }) => input)
   .handler(async ({ data, context }) => {
     await requireOrganizationAccess(context.db, context.userId, data.organizationId, ADMIN_ROLES);
 
@@ -370,7 +370,7 @@ export const changeMemberRole = createServerFn({ method: "POST" })
 
 export const removeMember = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { organizationId: string; memberRoleId: string }) => input)
+  .validator((input: { organizationId: string; memberRoleId: string }) => input)
   .handler(async ({ data, context }) => {
     await requireOrganizationAccess(context.db, context.userId, data.organizationId, ADMIN_ROLES);
 
@@ -403,7 +403,7 @@ export const removeMember = createServerFn({ method: "POST" })
 
 export const previewInvitation = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { token: string }) => input)
+  .validator((input: { token: string }) => input)
   .handler(async ({ data, context }) => {
     const invitations = await context.db<
       {
@@ -443,7 +443,7 @@ export const previewInvitation = createServerFn({ method: "POST" })
 
 export const acceptInvitation = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { token: string }) => input)
+  .validator((input: { token: string }) => input)
   .handler(async ({ data, context }) => {
     const invitations = await context.db<
       {

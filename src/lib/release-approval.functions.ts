@@ -52,7 +52,7 @@ function assertFingerprint(value: string) {
 
 export const loadProjectReleaseApproval = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { projectId: string }) => input)
+  .validator((input: { projectId: string }) => input)
   .handler(async ({ data, context }): Promise<PersistedReleaseApproval | null> => {
     await requireProjectAccess(context.db, context.userId, data.projectId);
 
@@ -96,7 +96,7 @@ export const loadProjectReleaseApproval = createServerFn({ method: "POST" })
 
 export const saveProjectReleaseApproval = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator(
+  .validator(
     (input: {
       projectId: string;
       candidateId: string;
@@ -183,7 +183,7 @@ export const saveProjectReleaseApproval = createServerFn({ method: "POST" })
 
 export const revokeProjectReleaseApproval = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { projectId: string }) => input)
+  .validator((input: { projectId: string }) => input)
   .handler(async ({ data, context }) => {
     const project = await requireProjectAccess(
       context.db,

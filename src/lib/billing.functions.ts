@@ -106,7 +106,7 @@ export type CreateCheckoutResult =
 
 export const createCheckout = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { organizationId: string; plan: PlanId }) => {
+  .validator((input: { organizationId: string; plan: PlanId }) => {
     if (!input || typeof input.organizationId !== "string") {
       throw new Error("Missing organization.");
     }
