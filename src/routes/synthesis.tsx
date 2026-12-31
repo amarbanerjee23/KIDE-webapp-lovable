@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useActiveProject } from "@/lib/active-project";
+import { CodeBlock } from "@/components/kide/CodeBlock";
 import { EngineeringBackButton } from "@/components/kide/EngineeringBackButton";
 import { EngineeringWorkspaceGuard } from "@/components/kide/EngineeringWorkspaceGuard";
 import {
@@ -538,9 +539,12 @@ function SynthesisReview() {
                       {selected.controlNodes.length} control nodes · re-parsed by the language
                       validator, independently of the generator.
                     </p>
-                    <pre className="mt-3 max-h-[520px] w-full max-w-full overflow-auto rounded-md border border-border/70 bg-[#0E1117] p-3 font-mono text-[11px] leading-relaxed">
+                    <CodeBlock
+                      className="mt-3 max-h-[520px] w-full max-w-full"
+                      aria-label="Generated control model"
+                    >
                       {selected.generatedMnc}
-                    </pre>
+                    </CodeBlock>
                     {selected.validation.messages.length > 0 && (
                       <ul className="mt-3 space-y-1 text-[11px] text-destructive">
                         {selected.validation.messages.map((message, index) => (
