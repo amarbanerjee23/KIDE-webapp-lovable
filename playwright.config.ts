@@ -37,6 +37,7 @@ export default defineConfig({
         "**/responsive-cx.spec.ts",
         "**/first-run-ux-acceptance.spec.ts",
         "**/project-creation-examples.spec.ts",
+        "**/keyboard-focus-visibility.spec.ts",
       ],
       use: { ...devices["Desktop Chrome"], baseURL: configuredBase },
     },
