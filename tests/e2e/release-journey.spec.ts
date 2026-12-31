@@ -239,10 +239,15 @@ test("empty or unapproved projects fail closed and cannot export a release", asy
   await expect(page.getByRole("button", { name: "Approve design" })).toBeDisabled();
 
   await page.goto("/release");
-  await expect(page.getByText("Release blocked", { exact: false })).toBeVisible();
+  const blockedBanner = page.getByText("Release blocked", { exact: false });
+  await expect(blockedBanner).toBeVisible();
+  await expect(blockedBanner).toContainText("A reviewer approved this exact design");
+  await expect(blockedBanner).not.toContainText("semantic version");
   await expect(page.getByRole("button", { name: "Export bundle" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Download code" })).toBeDisabled();
-  await expect(page.getByText("A reviewer approved this exact design")).toBeVisible();
+  await expect(
+    page.getByText("A reviewer approved this exact design", { exact: true }),
+  ).toBeVisible();
 });
 
 test("approval is invalidated after replacing the approved workspace", async ({ page }) => {
