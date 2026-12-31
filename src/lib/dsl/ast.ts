@@ -1,6 +1,6 @@
 /** Shared AST and diagnostic types for the KIDE DSL family. */
 
-export type DslKind = "dml" | "op" | "mncspec" | "cap" | "activity";
+export type DslKind = "dml" | "op" | "mncspec" | "cap" | "activity" | "krl";
 
 export type Severity = "error" | "warning" | "info";
 

@@ -8,6 +8,8 @@ import {
   buildSemanticCodegenModel,
   CODEGEN_TARGETS,
   generateCode,
+  generateKrlCode,
+  resolveKrlCodegenConfig,
   type CodegenTarget,
 } from "./codegen";
 
@@ -202,5 +204,157 @@ describe("semantic multi-target code generation", () => {
 
     expect(release.releasable).toBe(false);
     expect(release.blockedBy).toContain("Generated deployment code");
+  });
+});
+
+describe("KIDE stateless KRL code generation", () => {
+  it("resolves config overrides and strips trailing slashes", () => {
+    const cfg = resolveKrlCodegenConfig({
+      baseUrl: "https://kide.example///",
+      accessToken: "tok-123",
+      timeoutMs: 5_000,
+    });
+    expect(cfg).toMatchObject({
+      baseUrl: "https://kide.example",
+      accessToken: "tok-123",
+      timeoutMs: 5_000,
+    });
+  });
+
+  it("invokes POST /api/v1/krl/generate, verifies SHA-256 checksums, and returns artifacts with manifest", async () => {
+    const javaContent = "package generated;\npublic final class ObserveBinding {}\n";
+    const javaSha = sha256(javaContent);
+    const calls: Array<{ url: string; init?: RequestInit | undefined }> = [];
+
+    const result = await generateKrlCode("knowledge/golden.krl", "model Golden\n", {
+      baseUrl: "https://kide.example",
+      accessToken: "secret-jwt",
+      fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ url: String(input), init });
+        return new Response(
+          JSON.stringify({
+            krlPath: "knowledge/golden.krl",
+            krlModelName: "Golden",
+            toolchainVersion: "1.0.0",
+            fingerprint: "abc123",
+            targetVersions: { java: "1" },
+            artifacts: [
+              {
+                path: "generated/ObserveBinding.java",
+                mediaType: "text/x-java-source",
+                content: javaContent,
+                bytes: new TextEncoder().encode(javaContent).length,
+                sha256: javaSha,
+                targetId: "java",
+                targetVersion: "1",
+                targetName: "ObserveBinding",
+                templateName: "ObserveBinding.java",
+              },
+            ],
+            manifest: {
+              schemaVersion: "1",
+              toolchainVersion: "1.0.0",
+              fingerprint: "abc123",
+              krlModelName: "Golden",
+              targetVersions: { java: "1" },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }) as typeof fetch,
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("https://kide.example/api/v1/krl/generate");
+    expect(calls[0]!.init?.method).toBe("POST");
+    expect((calls[0]!.init?.headers as Record<string, string>)["Authorization"]).toBe(
+      "Bearer secret-jwt",
+    );
+    expect(result.status).toBe("ok");
+    expect(result.krlModelName).toBe("Golden");
+    expect(result.fingerprint).toBe("abc123");
+    expect(result.artifacts).toHaveLength(1);
+    expect(result.artifacts[0]!.path).toBe("generated/ObserveBinding.java");
+    expect(result.artifacts[0]!.sha256).toBe(javaSha);
+    expect(result.manifest?.krlModelName).toBe("Golden");
+    expect(result.manifest?.artifacts).toHaveLength(1);
+    expect(result.manifest?.rawJson).toContain('"Golden"');
+  });
+
+  it("returns degraded unavailable status when service is unconfigured, returns 503, or throws network error", async () => {
+    const unconfigured = await generateKrlCode("golden.krl", "model Golden\n", { baseUrl: "" });
+    expect(unconfigured.status).toBe("unavailable");
+    expect(unconfigured.degradedMessage).toContain("VITE_KIDE_API_URL");
+
+    const serviceDown = await generateKrlCode("golden.krl", "model Golden\n", {
+      baseUrl: "https://kide.example",
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ message: "maintenance" }), { status: 503 })) as typeof fetch,
+    });
+    expect(serviceDown.status).toBe("unavailable");
+    expect(serviceDown.degradedMessage).toContain("maintenance");
+
+    const networkError = await generateKrlCode("golden.krl", "model Golden\n", {
+      baseUrl: "https://kide.example",
+      fetchImpl: (async () => {
+        throw new Error("ECONNREFUSED");
+      }) as typeof fetch,
+    });
+    expect(networkError.status).toBe("unavailable");
+    expect(networkError.degradedMessage).toContain("ECONNREFUSED");
+  });
+
+  it("rejects non-.krl paths, oversized payloads, HTTP 4xx errors, malformed artifacts, and checksum mismatches", async () => {
+    const wrongExt = await generateKrlCode("plant.dml", "DataModel Plant {}", {
+      baseUrl: "https://kide.example",
+    });
+    expect(wrongExt.status).toBe("error");
+    expect(wrongExt.error).toContain(".krl");
+
+    const tooLarge = await generateKrlCode("golden.krl", "x".repeat(5_000_001), {
+      baseUrl: "https://kide.example",
+    });
+    expect(tooLarge.status).toBe("error");
+    expect(tooLarge.error).toContain("payload limit");
+
+    const badRequest = await generateKrlCode("golden.krl", "bad syntax", {
+      baseUrl: "https://kide.example",
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ message: "KRL syntax error at line 1" }), {
+          status: 400,
+        })) as typeof fetch,
+    });
+    expect(badRequest.status).toBe("error");
+    expect(badRequest.error).toContain("KRL syntax error");
+
+    const malformed = await generateKrlCode("golden.krl", "model Golden\n", {
+      baseUrl: "https://kide.example",
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ artifacts: [{ path: 123 }] }), {
+          status: 200,
+        })) as typeof fetch,
+    });
+    expect(malformed.status).toBe("error");
+    expect(malformed.error).toContain("malformed artifact");
+
+    const tampered = await generateKrlCode("golden.krl", "model Golden\n", {
+      baseUrl: "https://kide.example",
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({
+            artifacts: [
+              {
+                path: "generated/ObserveBinding.java",
+                mediaType: "text/x-java-source",
+                content: "class ObserveBinding {}",
+                sha256: "0".repeat(64),
+              },
+            ],
+          }),
+          { status: 200 },
+        )) as typeof fetch,
+    });
+    expect(tampered.status).toBe("error");
+    expect(tampered.error).toContain("Checksum mismatch");
   });
 });

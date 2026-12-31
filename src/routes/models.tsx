@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -33,6 +33,11 @@ import {
   type WorkspaceFile,
 } from "@/lib/dsl";
 import { buildWorkspaceLanguageIndex } from "@/lib/dsl/workspace-language-service";
+import {
+  KrlLspClient,
+  resolveKrlLspConfig,
+  type KrlLspStatusSnapshot,
+} from "@/lib/dsl/krl-lsp-client";
 import { useActiveProject } from "@/lib/active-project";
 import { useWorkspaceAccess } from "@/lib/kide/workspace-access";
 import {
@@ -51,9 +56,9 @@ import {
   useWorkspaceSources,
 } from "@/lib/kide/workspace-store";
 
-const title = "KIDE Model Languages — Data, Operations, MNC, Capabilities, Activities";
+const title = "KIDE Model Languages — Data, Operations, MNC, Capabilities, Activities, KRL";
 const description =
-  "Edit all five KIDE modelling languages with completion, hover documentation and live cross-model checking.";
+  "Edit all six KIDE modelling languages with completion, hover documentation, live cross-model checking, and Xtext KRL validation.";
 
 export const Route = createFileRoute("/models")({
   head: () => ({
@@ -93,6 +98,49 @@ function ModelLanguages() {
   const [activePath, setActivePath] = useState(initialPath);
   const [selectedExampleId, setSelectedExampleId] = useState(DEFAULT_EXAMPLE_WORKSPACE_ID);
   const [confirmExampleLoad, setConfirmExampleLoad] = useState(false);
+  const [krlDiagnostics, setKrlDiagnostics] = useState<Record<string, Diagnostic[]>>({});
+  const [krlLspStatus, setKrlLspStatus] = useState<KrlLspStatusSnapshot | null>(null);
+  const krlLspRef = useRef<KrlLspClient | null>(null);
+  const krlFiles = useMemo(
+    () => workspace.files.filter((file) => file.kind === "krl"),
+    [workspace.files],
+  );
+  const hasKrlFiles = krlFiles.length > 0;
+
+  useEffect(() => {
+    if (!hasKrlFiles) {
+      krlLspRef.current?.dispose();
+      krlLspRef.current = null;
+      setKrlLspStatus(null);
+      setKrlDiagnostics({});
+      return;
+    }
+
+    const client = new KrlLspClient(
+      resolveKrlLspConfig(activeProject?.projectId ? { workspaceId: activeProject.projectId } : {}),
+    );
+    krlLspRef.current = client;
+    const unsubStatus = client.onStatusChange(setKrlLspStatus);
+    const unsubDiagnostics = client.onDiagnostics((path, diagnostics) => {
+      setKrlDiagnostics((prev) => ({ ...prev, [path]: diagnostics }));
+    });
+    void client.connect();
+
+    return () => {
+      unsubStatus();
+      unsubDiagnostics();
+      client.dispose();
+      if (krlLspRef.current === client) krlLspRef.current = null;
+    };
+  }, [hasKrlFiles, activeProject?.projectId]);
+
+  useEffect(() => {
+    const client = krlLspRef.current;
+    if (!client) return;
+    for (const file of krlFiles) {
+      client.syncDocument(file.path, file.source);
+    }
+  }, [krlFiles]);
   const selectedExample =
     EXAMPLE_WORKSPACES.find((example) => example.id === selectedExampleId) ?? EXAMPLE_WORKSPACES[0];
 
@@ -201,9 +249,23 @@ function ModelLanguages() {
                     ? "Load failed"
                     : null;
 
+  const diagnosticsForFile = (filePath: string, localDiagnostics: Diagnostic[]): Diagnostic[] => {
+    const remote = krlDiagnostics[filePath];
+    return remote && remote.length > 0 ? [...localDiagnostics, ...remote] : localDiagnostics;
+  };
+
   const allProblems = workspace.files.flatMap((file) =>
-    file.diagnostics.map((diagnostic) => ({ path: file.path, diagnostic })),
+    diagnosticsForFile(file.path, file.diagnostics).map((diagnostic) => ({
+      path: file.path,
+      diagnostic,
+    })),
   );
+  const totalErrorCount = allProblems.filter(
+    (entry) => entry.diagnostic.severity === "error",
+  ).length;
+  const totalWarningCount = allProblems.filter(
+    (entry) => entry.diagnostic.severity === "warning",
+  ).length;
 
   return (
     <main className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
@@ -245,17 +307,17 @@ function ModelLanguages() {
           ) : null}
           <span
             className={`flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] ${
-              workspace.errorCount > 0
+              totalErrorCount > 0
                 ? "border-destructive/40 bg-destructive/10 text-destructive"
                 : "border-primary/30 bg-primary/10 text-primary"
             }`}
           >
-            {workspace.errorCount > 0 ? (
+            {totalErrorCount > 0 ? (
               <CircleAlert className="size-3.5" />
             ) : (
               <Check className="size-3.5" />
             )}
-            {workspace.errorCount > 0 ? `${workspace.errorCount} errors` : "All models consistent"}
+            {totalErrorCount > 0 ? `${totalErrorCount} errors` : "All models consistent"}
           </span>
           <select
             value={selectedExampleId}
@@ -330,8 +392,9 @@ function ModelLanguages() {
           </p>
           {workspace.files.map((file) => {
             const meta = DSL_LANGUAGES.find((entry) => entry.kind === file.kind);
-            const fileErrors = file.diagnostics.filter((d) => d.severity === "error").length;
-            const fileWarnings = file.diagnostics.filter((d) => d.severity === "warning").length;
+            const mergedDiagnostics = diagnosticsForFile(file.path, file.diagnostics);
+            const fileErrors = mergedDiagnostics.filter((d) => d.severity === "error").length;
+            const fileWarnings = mergedDiagnostics.filter((d) => d.severity === "warning").length;
             return (
               <button
                 key={file.path}
@@ -397,6 +460,18 @@ function ModelLanguages() {
             </p>
             <p className="text-[11px] text-muted-foreground">{language?.description}</p>
           </div>
+
+          {activeFile?.kind === "krl" && krlLspStatus && krlLspStatus.status !== "connected" && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-wrap items-center gap-2 border-b border-warning/30 bg-warning/10 px-4 py-2 text-xs text-foreground"
+            >
+              <TriangleAlert className="size-3.5 shrink-0 text-warning" />
+              <span className="font-medium">KIDE Xtext LSP ({krlLspStatus.status}):</span>
+              <span className="min-w-0 flex-1 text-muted-foreground">{krlLspStatus.message}</span>
+            </div>
+          )}
 
           <div className="min-h-0 flex-1">
             {!activeProject ? (
@@ -474,9 +549,10 @@ function ModelLanguages() {
                 path={activeFile.path}
                 kind={activeFile.kind}
                 value={sources[activeFile.path] ?? ""}
-                diagnostics={activeFile.diagnostics}
+                diagnostics={diagnosticsForFile(activeFile.path, activeFile.diagnostics)}
                 getSymbols={() => workspace.symbols}
                 getLanguageIndex={() => languageIndex}
+                getKrlLspClient={() => krlLspRef.current}
                 workspaceFiles={editorFiles}
                 onOpenPath={setActivePath}
                 onChange={(next) => {
@@ -500,11 +576,11 @@ function ModelLanguages() {
           <div className="h-28 shrink-0 overflow-auto border-t border-border bg-card px-4 py-3 sm:h-48">
             <div className="flex items-center gap-3 text-[11px]">
               <span className="font-semibold">Problems</span>
-              <span className={workspace.errorCount ? "text-destructive" : "text-muted-foreground"}>
-                {workspace.errorCount} errors
+              <span className={totalErrorCount ? "text-destructive" : "text-muted-foreground"}>
+                {totalErrorCount} errors
               </span>
-              <span className={workspace.warningCount ? "text-warning" : "text-muted-foreground"}>
-                {workspace.warningCount} warnings
+              <span className={totalWarningCount ? "text-warning" : "text-muted-foreground"}>
+                {totalWarningCount} warnings
               </span>
               <span className="ml-auto text-muted-foreground">
                 Grammar check + cross-model resolution

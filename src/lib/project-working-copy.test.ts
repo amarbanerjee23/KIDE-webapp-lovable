@@ -109,6 +109,7 @@ describe("project working-copy storage contract", () => {
     const sources = {
       "controls/Main.mncspec": "Model Main",
       "custom/PLANT.DML": "DataModel Plant {}",
+      "knowledge/golden.krl": "model Golden\n",
     };
     expect(validateWorkingCopySources(sources)).toEqual(sources);
     expect(coerceStoredSources(sources)).toEqual(sources);

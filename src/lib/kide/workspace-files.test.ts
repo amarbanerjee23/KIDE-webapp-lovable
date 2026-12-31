@@ -12,6 +12,7 @@ describe("browser workspace file lifecycle", () => {
     expect(normalizeWorkspaceFilePath("\\controls\\main", "dml")).toBe("controls/main.dml");
     expect(normalizeWorkspaceFilePath("///controls//main", "cap")).toBe("controls/main.cap");
     expect(normalizeWorkspaceFilePath("MODEL.DML", "dml")).toBe("MODEL.DML");
+    expect(normalizeWorkspaceFilePath("knowledge/golden", "krl")).toBe("knowledge/golden.krl");
   });
 
   it("rejects traversal, unsupported characters and language-extension mismatches", () => {
@@ -61,6 +62,7 @@ describe("browser workspace file lifecycle", () => {
     expect(starterSourceForKind("activity", "mission.activity")).toContain(
       "ActivityDiagram Mission",
     );
+    expect(starterSourceForKind("krl", "golden.krl")).toContain("knowledge Golden");
   });
 
   it.each([
@@ -69,6 +71,7 @@ describe("browser workspace file lifecycle", () => {
     ["mncspec", "plant.mncspec"],
     ["cap", "navigate.cap"],
     ["activity", "mission.activity"],
+    ["krl", "golden.krl"],
   ] as Array<[DslKind, string]>)("generates a parseable %s starter", (kind, path) => {
     const result = parseDsl(kind, starterSourceForKind(kind, path));
     expect(result.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
