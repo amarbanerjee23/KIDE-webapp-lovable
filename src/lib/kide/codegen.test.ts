@@ -203,4 +203,77 @@ describe("semantic multi-target code generation", () => {
     expect(release.releasable).toBe(false);
     expect(release.blockedBy).toContain("Generated deployment code");
   });
+
+  it("generates a deterministic Java controller target and binds it into the release manifest", () => {
+    const example = EXAMPLE_WORKSPACES[0]!;
+    const workspace = linkWorkspace(example.files.map((file) => ({ ...file })));
+    const report = synthesize(workspace);
+    const candidate = report.candidates[0]!;
+    const assurance = buildAssurance(workspace, report, candidate.id);
+    const codegen = generateCode(workspace, candidate, "java");
+
+    expect(codegen.validation.ready).toBe(true);
+    expect(codegen.targetVersion).toBe("1");
+    expect(codegen.artifacts).toHaveLength(1);
+    const javaFile = codegen.artifacts[0]!;
+    expect(javaFile.path).toMatch(
+      /^java\/com\/kide\/generated\/[A-Za-z][A-Za-z0-9]*Controller\.java$/,
+    );
+    expect(javaFile.mediaType).toBe("text/x-java-source");
+    expect(javaFile.content).toContain("package com.kide.generated;");
+    expect(javaFile.content).toContain("public final class ");
+    expect(javaFile.content).toContain("dispatchHook.dispatch(");
+
+    const release = buildRelease(workspace, report, assurance, "1.0.0", {
+      codegenBundles: [codegen],
+      approvalCurrent: true,
+    });
+    expect(release.releasable).toBe(true);
+    expect(release.artifacts.some((entry) => entry.path === "evidence/codegen-java.json")).toBe(
+      true,
+    );
+    expect(release.artifacts.some((entry) => entry.path === `deploy/${javaFile.path}`)).toBe(true);
+  });
+
+  it("blocks release when a codegen bundle contains path traversal, NUL bytes, or duplicate paths", () => {
+    const example = EXAMPLE_WORKSPACES[0]!;
+    const workspace = linkWorkspace(example.files.map((file) => ({ ...file })));
+    const report = synthesize(workspace);
+    const candidate = report.candidates[0]!;
+    const assurance = buildAssurance(workspace, report, candidate.id);
+    const codegen = generateCode(workspace, candidate, "java");
+
+    const traversalBundle = {
+      ...codegen,
+      artifacts: [{ ...codegen.artifacts[0]!, path: "../escape/Evil.java" }],
+    };
+    const traversalRelease = buildRelease(workspace, report, assurance, "1.0.0", {
+      codegenBundles: [traversalBundle],
+      approvalCurrent: true,
+    });
+    expect(traversalRelease.releasable).toBe(false);
+    expect(traversalRelease.blockedBy).toContain("Generated deployment code");
+
+    const nulBundle = {
+      ...codegen,
+      artifacts: [{ ...codegen.artifacts[0]!, content: "class Bad {\0}" }],
+    };
+    const nulRelease = buildRelease(workspace, report, assurance, "1.0.0", {
+      codegenBundles: [nulBundle],
+      approvalCurrent: true,
+    });
+    expect(nulRelease.releasable).toBe(false);
+    expect(nulRelease.blockedBy).toContain("Generated deployment code");
+
+    const duplicateBundle = {
+      ...codegen,
+      artifacts: [codegen.artifacts[0]!, codegen.artifacts[0]!],
+    };
+    const duplicateRelease = buildRelease(workspace, report, assurance, "1.0.0", {
+      codegenBundles: [duplicateBundle],
+      approvalCurrent: true,
+    });
+    expect(duplicateRelease.releasable).toBe(false);
+    expect(duplicateRelease.blockedBy).toContain("Generated deployment code");
+  });
 });

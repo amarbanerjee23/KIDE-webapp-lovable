@@ -4,10 +4,95 @@ import { exportModelSet } from "@/lib/kide/model-exchange";
 import { sha256 } from "@/lib/kide/sha256";
 import { projectEngineeringGraphToStandards } from "./engineering-model-standards";
 
+export const ENGINEERING_GRAPH_FORMAT = "kide.engineering-graph/1" as const;
+
+const VALID_NODE_KINDS = new Set<NodeKind>([
+  "root",
+  "data",
+  "operation",
+  "device",
+  "capability",
+  "activity",
+  "signal",
+]);
+
 type NodeKind = "root" | "data" | "operation" | "device" | "capability" | "activity" | "signal";
 type GraphNode = { id: string; label: string; description: string; lane: 0 | 1 | 2; kind: NodeKind };
 type GraphEdge = { from: string; to: string; label: string };
-export type Graph = { title: string; subtitle: string; nodes: GraphNode[]; edges: GraphEdge[] };
+export type Graph = {
+  format?: typeof ENGINEERING_GRAPH_FORMAT;
+  title: string;
+  subtitle: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+};
+
+export function validateEngineeringGraph(input: unknown): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { valid: false, errors: ["Engineering graph must be a JSON object."] };
+  }
+  const value = input as Partial<Graph>;
+  if (value.format !== ENGINEERING_GRAPH_FORMAT) {
+    errors.push(`Unsupported engineering graph format: expected '${ENGINEERING_GRAPH_FORMAT}'.`);
+  }
+  if (typeof value.title !== "string" || value.title.trim().length === 0) {
+    errors.push("Engineering graph title is required.");
+  }
+  if (typeof value.subtitle !== "string") {
+    errors.push("Engineering graph subtitle must be a string.");
+  }
+  const ids = new Set<string>();
+  if (!Array.isArray(value.nodes) || value.nodes.length === 0) {
+    errors.push("Engineering graph must contain at least one node.");
+  } else {
+    for (const node of value.nodes) {
+      if (!node || typeof node !== "object") {
+        errors.push("Engineering graph node must be an object.");
+        continue;
+      }
+      if (typeof node.id !== "string" || node.id.trim().length === 0) {
+        errors.push("Engineering graph node id is required.");
+      } else if (ids.has(node.id)) {
+        errors.push(`Duplicate engineering graph node id '${node.id}'.`);
+      } else {
+        ids.add(node.id);
+      }
+      if (typeof node.label !== "string" || node.label.trim().length === 0) {
+        errors.push(`Engineering graph node '${String(node.id ?? "")}' label is required.`);
+      }
+      if (typeof node.description !== "string") {
+        errors.push(`Engineering graph node '${String(node.id ?? "")}' description must be a string.`);
+      }
+      if (node.lane !== 0 && node.lane !== 1 && node.lane !== 2) {
+        errors.push(`Engineering graph node '${String(node.id ?? "")}' lane must be 0, 1, or 2.`);
+      }
+      if (!VALID_NODE_KINDS.has(node.kind as NodeKind)) {
+        errors.push(`Engineering graph node '${String(node.id ?? "")}' has invalid kind '${String(node.kind)}'.`);
+      }
+    }
+  }
+  if (!Array.isArray(value.edges)) {
+    errors.push("Engineering graph edges must be an array.");
+  } else {
+    for (const edge of value.edges) {
+      if (!edge || typeof edge !== "object") {
+        errors.push("Engineering graph edge must be an object.");
+        continue;
+      }
+      if (typeof edge.from !== "string" || !ids.has(edge.from)) {
+        errors.push(`Engineering graph edge has unknown source '${String(edge.from)}'.`);
+      }
+      if (typeof edge.to !== "string" || !ids.has(edge.to)) {
+        errors.push(`Engineering graph edge has unknown target '${String(edge.to)}'.`);
+      }
+      if (typeof edge.label !== "string" || edge.label.trim().length === 0) {
+        errors.push("Engineering graph edge label is required.");
+      }
+    }
+  }
+  return { valid: errors.length === 0, errors };
+}
 
 export type DiagramExportContext = {
   projectId: string;
@@ -37,7 +122,7 @@ export type DiagramManifest = {
 };
 
 function graph(title: string, subtitle: string) {
-  const value: Graph = { title, subtitle, nodes: [], edges: [] };
+  const value: Graph = { format: ENGINEERING_GRAPH_FORMAT, title, subtitle, nodes: [], edges: [] };
   const add = (label: string, kind: NodeKind, lane: 0 | 1 | 2, description = "") => {
     const id = `n${value.nodes.length}`;
     value.nodes.push({ id, label, kind, lane, description });

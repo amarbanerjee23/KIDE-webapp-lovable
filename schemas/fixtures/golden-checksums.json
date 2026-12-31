@@ -1,0 +1,104 @@
+{
+  "format": "kide.golden-parity-checksums/1",
+  "codegenIrFingerprint": "c1bf93920bbbb64a868e15e7efa5ad37d4a851a05cd285849f5177eb4a8bb613",
+  "codegen": {
+    "ros2-python": {
+      "targetVersion": "1",
+      "generator": "kide-codegen 1.0.0",
+      "modelFingerprint": "c1bf93920bbbb64a868e15e7efa5ad37d4a851a05cd285849f5177eb4a8bb613",
+      "bundleFingerprint": "d07cd5afba72753cd1480ed2290f12a7ea313d03981e2a0b83a5af701e61926a",
+      "artifacts": [
+        {
+          "path": "ros2/kide_greenhouse_irrigation/package.xml",
+          "mediaType": "application/xml",
+          "bytes": 444,
+          "sha256": "4a1c753fe6d39cc3c4ad3f574f3c7b9ef8874914210a23ffabf7f196d35d1bef"
+        },
+        {
+          "path": "ros2/kide_greenhouse_irrigation/setup.py",
+          "mediaType": "text/x-python",
+          "bytes": 613,
+          "sha256": "75c42ae92b518e4f31ff22c35c3ba7ec1a25b81f6166a126a8b060df48083fce"
+        },
+        {
+          "path": "ros2/kide_greenhouse_irrigation/setup.cfg",
+          "mediaType": "text/plain",
+          "bytes": 121,
+          "sha256": "ac570aff2d76ce1bc118d4538a3962da9891834b00b975ae829f30732506cf6b"
+        },
+        {
+          "path": "ros2/kide_greenhouse_irrigation/resource/kide_greenhouse_irrigation",
+          "mediaType": "text/plain",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "ros2/kide_greenhouse_irrigation/kide_greenhouse_irrigation/__init__.py",
+          "mediaType": "text/x-python",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "ros2/kide_greenhouse_irrigation/kide_greenhouse_irrigation/controller.py",
+          "mediaType": "text/x-python",
+          "bytes": 2544,
+          "sha256": "7c984049622adc897af1caa55ac43300c2c85094f942a1aa07eb5d1d9fbe2257"
+        }
+      ]
+    },
+    "iec61131-st": {
+      "targetVersion": "1",
+      "generator": "kide-codegen 1.0.0",
+      "modelFingerprint": "c1bf93920bbbb64a868e15e7efa5ad37d4a851a05cd285849f5177eb4a8bb613",
+      "bundleFingerprint": "2465757d8dc29b7244a5d1c8e46dd77fb08c577118135ce85f7c5db6dce95c16",
+      "artifacts": [
+        {
+          "path": "plc/greenhouse_irrigation.st",
+          "mediaType": "text/x-iec61131",
+          "bytes": 812,
+          "sha256": "f82d3ec54def3b2067e13da1a86d33dd10c2003adca52aa8d29ec1585069db1c"
+        }
+      ]
+    },
+    "zetta-node": {
+      "targetVersion": "1",
+      "generator": "kide-codegen 1.0.0",
+      "modelFingerprint": "c1bf93920bbbb64a868e15e7efa5ad37d4a851a05cd285849f5177eb4a8bb613",
+      "bundleFingerprint": "fa28eed4580db626dd50bfcb79b76f5e5b741909cc430fa92dfc3f494308925f",
+      "artifacts": [
+        {
+          "path": "zetta/package.json",
+          "mediaType": "application/json",
+          "bytes": 166,
+          "sha256": "a44ba7de0a3ec6221c7f1331c1759baf66365ea5757d9122dfb1f009247893f6"
+        },
+        {
+          "path": "zetta/index.js",
+          "mediaType": "text/javascript",
+          "bytes": 1973,
+          "sha256": "003d81b3ad6c40d5ec83fdb03c2927e43f8c5fb5007729c3c6cc1be41b742e14"
+        }
+      ]
+    },
+    "java": {
+      "targetVersion": "1",
+      "generator": "kide-codegen 1.0.0",
+      "modelFingerprint": "c1bf93920bbbb64a868e15e7efa5ad37d4a851a05cd285849f5177eb4a8bb613",
+      "bundleFingerprint": "a13e6d441bf239745eb7b409f1f119efdb9a091d28fb99146924888cd21be7ce",
+      "artifacts": [
+        {
+          "path": "java/com/kide/generated/GreenhouseIrrigationController.java",
+          "mediaType": "text/x-java-source",
+          "bytes": 2801,
+          "sha256": "db2d279b9f7d9e1ca384a1673f20a589739682fed4064817e1eb347d687b705e"
+        }
+      ]
+    }
+  },
+  "standards": {
+    "umlXmiSha256": "d7039add5dc910d9d48c235e2f49f50666cb1a43ffa26226bf05a054fcd3bf60",
+    "sysmlV2Sha256": "bc958376fb13c92ace079f227ad9d7394c73e946765f9e9afbde52eec3141363",
+    "traceSha256": "01e62d547c6427c7b18fed9348b18d130f3810ccd05ed17ee78bc7356adad19a",
+    "svgSha256": "95853a0afd2c0eb995f3aa0e206d71a1d280647f0fa6fcef1663df83d4599bcf"
+  }
+}

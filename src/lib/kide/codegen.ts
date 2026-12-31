@@ -3,9 +3,18 @@ import { parseMnc } from "@/lib/dsl";
 import { sha256 } from "./sha256";
 import type { Candidate } from "./synthesis";
 
-export type CodegenTarget = "ros2-python" | "iec61131-st" | "zetta-node";
+export type CodegenTarget = "ros2-python" | "iec61131-st" | "zetta-node" | "java";
+
+export const CODEGEN_IR_FORMAT = "kide.codegen-ir/1" as const;
 
 export const CODEGEN_VERSION = "kide-codegen 1.0.0";
+
+export const CODEGEN_TARGET_VERSIONS: Record<CodegenTarget, string> = {
+  java: "1",
+  "ros2-python": "1",
+  "iec61131-st": "1",
+  "zetta-node": "1",
+};
 
 export interface CodegenParameter {
   name: string;
@@ -27,6 +36,7 @@ export interface CodegenNode {
 }
 
 export interface SemanticCodegenModel {
+  format: typeof CODEGEN_IR_FORMAT;
   version: string;
   candidateId: string;
   candidateName: string;
@@ -51,6 +61,7 @@ export interface CodegenValidation {
 
 export interface CodegenBundle {
   target: CodegenTarget;
+  targetVersion: string;
   label: string;
   generator: string;
   modelFingerprint: string;
@@ -195,6 +206,7 @@ export function buildSemanticCodegenModel(
   if (errors.length > 0) return { model: null, validation: { ready: false, errors, warnings } };
 
   const material = {
+    format: CODEGEN_IR_FORMAT,
     version: CODEGEN_VERSION,
     candidateId: candidate.id,
     candidateName: candidate.name,
@@ -207,6 +219,136 @@ export function buildSemanticCodegenModel(
   };
 
   return { model, validation: { ready: true, errors, warnings } };
+}
+
+const SHA256_RE = /^[0-9a-f]{64}$/;
+
+export function isSafeRelativeArtifactPath(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > 512 ||
+    trimmed.includes("\0") ||
+    trimmed.includes("\\") ||
+    trimmed.startsWith("/") ||
+    /^[A-Za-z]:/.test(trimmed) ||
+    trimmed === ".kide" ||
+    trimmed.startsWith(".kide/")
+  ) {
+    return false;
+  }
+  const segments = trimmed.split("/");
+  for (const segment of segments) {
+    if (segment.length === 0 || segment === "." || segment === "..") {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function computeCodegenIrFingerprint(
+  model: Omit<SemanticCodegenModel, "fingerprint">,
+): string {
+  return sha256(
+    canonical({
+      format: model.format,
+      version: model.version,
+      candidateId: model.candidateId,
+      candidateName: model.candidateName,
+      candidateFingerprint: model.candidateFingerprint,
+      nodes: model.nodes,
+    }),
+  );
+}
+
+export function validateCodegenIr(input: unknown): CodegenValidation {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { ready: false, errors: ["Codegen IR must be a JSON object."], warnings };
+  }
+  const ir = input as Partial<SemanticCodegenModel>;
+  if (ir.format !== CODEGEN_IR_FORMAT) {
+    errors.push(`Unsupported codegen IR format: expected '${CODEGEN_IR_FORMAT}'.`);
+  }
+  if (typeof ir.version !== "string" || ir.version.trim().length === 0) {
+    errors.push("Codegen IR version is required.");
+  }
+  if (typeof ir.candidateId !== "string" || ir.candidateId.trim().length === 0) {
+    errors.push("Codegen IR candidateId is required.");
+  }
+  if (typeof ir.candidateName !== "string" || ir.candidateName.trim().length === 0) {
+    errors.push("Codegen IR candidateName is required.");
+  }
+  if (typeof ir.candidateFingerprint !== "string" || !SHA256_RE.test(ir.candidateFingerprint)) {
+    errors.push("Codegen IR candidateFingerprint must be a lowercase SHA-256 hex digest.");
+  }
+  if (typeof ir.fingerprint !== "string" || !SHA256_RE.test(ir.fingerprint)) {
+    errors.push("Codegen IR fingerprint must be a lowercase SHA-256 hex digest.");
+  }
+  if (!Array.isArray(ir.nodes) || ir.nodes.length === 0) {
+    errors.push("Codegen IR must contain at least one control node.");
+  } else {
+    const nodeNames = new Set<string>();
+    for (const node of ir.nodes) {
+      if (!node || typeof node !== "object") {
+        errors.push("Codegen IR node must be an object.");
+        continue;
+      }
+      if (typeof node.name !== "string" || node.name.trim().length === 0) {
+        errors.push("Codegen IR node name is required.");
+      } else if (nodeNames.has(node.name)) {
+        errors.push(`Duplicate control node '${node.name}' in codegen IR.`);
+      } else {
+        nodeNames.add(node.name);
+      }
+      if (
+        typeof node.componentInterface !== "string" ||
+        node.componentInterface.trim().length === 0
+      ) {
+        errors.push(`Control node '${String(node.name ?? "")}' is missing componentInterface.`);
+      }
+      for (const field of ["commands", "events", "responses", "alarms"] as const) {
+        const list = node[field];
+        if (!Array.isArray(list)) {
+          errors.push(`Control node '${String(node.name ?? "")}' is missing ${field} array.`);
+          continue;
+        }
+        for (const sig of list) {
+          if (!sig || typeof sig !== "object" || typeof sig.name !== "string" || !sig.name.trim()) {
+            errors.push(`Invalid signal in ${field} for node '${String(node.name ?? "")}'.`);
+            continue;
+          }
+          if (!Array.isArray(sig.parameters)) {
+            errors.push(`Signal '${sig.name}' is missing parameters array.`);
+            continue;
+          }
+          for (const param of sig.parameters) {
+            if (
+              !param ||
+              typeof param !== "object" ||
+              typeof param.name !== "string" ||
+              !param.name.trim() ||
+              typeof param.type !== "string" ||
+              !param.type.trim()
+            ) {
+              errors.push(`Invalid parameter on signal '${sig.name}'.`);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (errors.length === 0) {
+    const expected = computeCodegenIrFingerprint(ir as Omit<SemanticCodegenModel, "fingerprint">);
+    if (ir.fingerprint !== expected) {
+      errors.push("Codegen IR fingerprint does not match canonical IR content.");
+    }
+  }
+
+  return { ready: errors.length === 0, errors, warnings };
 }
 
 function safeIdentifier(value: string, style: "snake" | "upper" = "snake"): string {
@@ -574,12 +716,189 @@ function zettaArtifacts(model: SemanticCodegenModel): CodegenArtifact[] {
   ];
 }
 
+const JAVA_KEYWORDS = new Set([
+  "abstract",
+  "assert",
+  "boolean",
+  "break",
+  "byte",
+  "case",
+  "catch",
+  "char",
+  "class",
+  "const",
+  "continue",
+  "default",
+  "do",
+  "double",
+  "else",
+  "enum",
+  "extends",
+  "false",
+  "final",
+  "finally",
+  "float",
+  "for",
+  "goto",
+  "if",
+  "implements",
+  "import",
+  "instanceof",
+  "int",
+  "interface",
+  "long",
+  "native",
+  "new",
+  "null",
+  "package",
+  "permits",
+  "private",
+  "protected",
+  "public",
+  "record",
+  "return",
+  "sealed",
+  "short",
+  "static",
+  "strictfp",
+  "super",
+  "switch",
+  "synchronized",
+  "this",
+  "throw",
+  "throws",
+  "transient",
+  "true",
+  "try",
+  "var",
+  "void",
+  "volatile",
+  "while",
+  "yield",
+]);
+
+function javaParamIdentifier(value: string): string {
+  const id = safeIdentifier(value);
+  return JAVA_KEYWORDS.has(id) ? `${id}_param` : id;
+}
+
+function javaType(type: string): string {
+  if (type.endsWith("[]")) return "List<Object>";
+  switch (type) {
+    case "int":
+      return "int";
+    case "float":
+      return "double";
+    case "boolean":
+      return "boolean";
+    case "string":
+    case "date":
+      return "String";
+    default:
+      return "Object";
+  }
+}
+
+function javaStringLiteral(value: string): string {
+  return JSON.stringify(value);
+}
+
+function javaArtifacts(model: SemanticCodegenModel): CodegenArtifact[] {
+  const rawName = model.candidateName.replace(/[^A-Za-z0-9]+/g, "") || "Generated";
+  const prefixed = /^[0-9]/.test(rawName) ? `Kide${rawName}` : rawName;
+  const className = `${prefixed}Controller`;
+  const lines: string[] = [
+    "// Generated by KIDE from an approved semantic control model.",
+    "package com.kide.generated;",
+    "",
+    "import java.util.Collections;",
+    "import java.util.List;",
+    "import java.util.Map;",
+    "import java.util.Objects;",
+    "import java.util.TreeMap;",
+    "",
+    `public final class ${className} {`,
+    `    public static final String CANDIDATE_NAME = ${javaStringLiteral(model.candidateName)};`,
+    `    public static final String CANDIDATE_FINGERPRINT = ${javaStringLiteral(model.candidateFingerprint)};`,
+    `    public static final String MODEL_FINGERPRINT = ${javaStringLiteral(model.fingerprint)};`,
+    "",
+    "    @FunctionalInterface",
+    "    public interface DispatchHook {",
+    "        void dispatch(String interfaceName, String commandName, Map<String, Object> payload);",
+    "    }",
+    "",
+    "    @FunctionalInterface",
+    "    public interface SignalListener {",
+    "        void onSignal(String category, String signalName, Map<String, Object> payload);",
+    "    }",
+    "",
+    "    private final DispatchHook dispatchHook;",
+    "    private final SignalListener signalListener;",
+    "",
+    `    public ${className}() {`,
+    "        this((iface, command, payload) -> {}, (category, signal, payload) -> {});",
+    "    }",
+    "",
+    `    public ${className}(DispatchHook dispatchHook, SignalListener signalListener) {`,
+    '        this.dispatchHook = Objects.requireNonNull(dispatchHook, "dispatchHook");',
+    '        this.signalListener = Objects.requireNonNull(signalListener, "signalListener");',
+    "    }",
+    "",
+  ];
+
+  for (const node of model.nodes) {
+    for (const command of node.commands) {
+      const method = safeIdentifier(`send_${node.name}_${command.name}`);
+      const args = command.parameters
+        .map((parameter) => `${javaType(parameter.type)} ${javaParamIdentifier(parameter.name)}`)
+        .join(", ");
+      lines.push(`    public void ${method}(${args}) {`);
+      lines.push("        Map<String, Object> payload = new TreeMap<>();");
+      for (const parameter of command.parameters) {
+        lines.push(
+          `        payload.put(${javaStringLiteral(parameter.name)}, ${javaParamIdentifier(parameter.name)});`,
+        );
+      }
+      lines.push(
+        `        dispatchHook.dispatch(${javaStringLiteral(node.componentInterface)}, ${javaStringLiteral(command.name)}, Collections.unmodifiableMap(payload));`,
+      );
+      lines.push("    }", "");
+    }
+    for (const [category, signals] of [
+      ["event", node.events],
+      ["response", node.responses],
+      ["alarm", node.alarms],
+    ] as const) {
+      for (const item of signals) {
+        const method = safeIdentifier(`on_${node.name}_${item.name}`);
+        lines.push(`    public void ${method}(Map<String, Object> payload) {`);
+        lines.push(
+          `        signalListener.onSignal(${javaStringLiteral(category)}, ${javaStringLiteral(item.name)}, payload == null ? Collections.emptyMap() : payload);`,
+        );
+        lines.push("    }", "");
+      }
+    }
+  }
+
+  lines.push("}", "");
+
+  return [
+    artifact(`java/com/kide/generated/${className}.java`, "text/x-java-source", lines.join("\n")),
+  ];
+}
+
 function validateArtifacts(target: CodegenTarget, artifacts: CodegenArtifact[]): CodegenValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
   const paths = new Set<string>();
 
   for (const entry of artifacts) {
+    if (!isSafeRelativeArtifactPath(entry.path)) {
+      errors.push(`Unsafe generated path '${entry.path}'.`);
+    }
+    if (entry.content.includes("\0")) {
+      errors.push(`Generated artifact '${entry.path}' contains a NUL byte.`);
+    }
     if (paths.has(entry.path)) errors.push(`Duplicate generated path '${entry.path}'.`);
     paths.add(entry.path);
     if (entry.sha256 !== sha256(entry.content)) {
@@ -604,6 +923,18 @@ function validateArtifacts(target: CodegenTarget, artifacts: CodegenArtifact[]):
     if (starts === 0 || starts !== ends) {
       errors.push("Structured Text function blocks are unbalanced.");
     }
+  } else if (target === "java") {
+    const javaFiles = artifacts.filter((entry) => entry.path.endsWith(".java"));
+    if (javaFiles.length === 0) {
+      errors.push("Java bundle is missing generated .java source.");
+    }
+    for (const javaFile of javaFiles) {
+      if (!javaFile.content.includes("public final class ")) {
+        errors.push(
+          `Generated Java source '${javaFile.path}' is missing a public controller class.`,
+        );
+      }
+    }
   } else {
     if (!artifacts.some((entry) => entry.path.endsWith("index.js"))) {
       errors.push("Zetta bundle is missing index.js.");
@@ -611,6 +942,60 @@ function validateArtifacts(target: CodegenTarget, artifacts: CodegenArtifact[]):
   }
 
   return { ready: errors.length === 0, errors, warnings };
+}
+
+export function generateCodeFromIr(ir: SemanticCodegenModel, target: CodegenTarget): CodegenBundle {
+  const irValidation = validateCodegenIr(ir);
+  if (!irValidation.ready) {
+    return {
+      target,
+      targetVersion: CODEGEN_TARGET_VERSIONS[target],
+      label: targetLabel(target),
+      generator: CODEGEN_VERSION,
+      modelFingerprint: "",
+      bundleFingerprint: "",
+      artifacts: [],
+      validation: irValidation,
+    };
+  }
+
+  const artifacts =
+    target === "ros2-python"
+      ? ros2Artifacts(ir)
+      : target === "iec61131-st"
+        ? plcArtifacts(ir)
+        : target === "java"
+          ? javaArtifacts(ir)
+          : zettaArtifacts(ir);
+  const targetValidation = validateArtifacts(target, artifacts);
+  const validation: CodegenValidation = {
+    ready: irValidation.ready && targetValidation.ready,
+    errors: [...irValidation.errors, ...targetValidation.errors],
+    warnings: [...irValidation.warnings, ...targetValidation.warnings],
+  };
+  const bundleMaterial = {
+    target,
+    targetVersion: CODEGEN_TARGET_VERSIONS[target],
+    generator: CODEGEN_VERSION,
+    modelFingerprint: ir.fingerprint,
+    artifacts: artifacts.map(({ path, mediaType, bytes, sha256: hash }) => ({
+      path,
+      mediaType,
+      bytes,
+      sha256: hash,
+    })),
+  };
+
+  return {
+    target,
+    targetVersion: CODEGEN_TARGET_VERSIONS[target],
+    label: targetLabel(target),
+    generator: CODEGEN_VERSION,
+    modelFingerprint: ir.fingerprint,
+    bundleFingerprint: sha256(canonical(bundleMaterial)),
+    artifacts,
+    validation,
+  };
 }
 
 export function generateCode(
@@ -622,6 +1007,7 @@ export function generateCode(
   if (!built.model) {
     return {
       target,
+      targetVersion: CODEGEN_TARGET_VERSIONS[target],
       label: targetLabel(target),
       generator: CODEGEN_VERSION,
       modelFingerprint: "",
@@ -630,39 +1016,14 @@ export function generateCode(
       validation: built.validation,
     };
   }
-
-  const artifacts =
-    target === "ros2-python"
-      ? ros2Artifacts(built.model)
-      : target === "iec61131-st"
-        ? plcArtifacts(built.model)
-        : zettaArtifacts(built.model);
-  const targetValidation = validateArtifacts(target, artifacts);
-  const validation: CodegenValidation = {
-    ready: built.validation.ready && targetValidation.ready,
-    errors: [...built.validation.errors, ...targetValidation.errors],
-    warnings: [...built.validation.warnings, ...targetValidation.warnings],
-  };
-  const bundleMaterial = {
-    target,
-    generator: CODEGEN_VERSION,
-    modelFingerprint: built.model.fingerprint,
-    artifacts: artifacts.map(({ path, mediaType, bytes, sha256: hash }) => ({
-      path,
-      mediaType,
-      bytes,
-      sha256: hash,
-    })),
-  };
-
+  const bundle = generateCodeFromIr(built.model, target);
   return {
-    target,
-    label: targetLabel(target),
-    generator: CODEGEN_VERSION,
-    modelFingerprint: built.model.fingerprint,
-    bundleFingerprint: sha256(canonical(bundleMaterial)),
-    artifacts,
-    validation,
+    ...bundle,
+    validation: {
+      ready: built.validation.ready && bundle.validation.ready,
+      errors: [...built.validation.errors, ...bundle.validation.errors],
+      warnings: [...built.validation.warnings, ...bundle.validation.warnings],
+    },
   };
 }
 
@@ -674,7 +1035,14 @@ export function targetLabel(target: CodegenTarget): string {
       return "IEC 61131-3 Structured Text";
     case "zetta-node":
       return "Zetta Node.js";
+    case "java":
+      return "Java";
   }
 }
 
-export const CODEGEN_TARGETS: CodegenTarget[] = ["ros2-python", "iec61131-st", "zetta-node"];
+export const CODEGEN_TARGETS: CodegenTarget[] = [
+  "ros2-python",
+  "iec61131-st",
+  "zetta-node",
+  "java",
+];
