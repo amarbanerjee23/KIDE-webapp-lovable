@@ -28,7 +28,7 @@ export const Route = createFileRoute("/trust")({
 
 const severityStyle: Record<Finding["severity"], string> = {
   blocker: "border-destructive/40 bg-destructive/5",
-  warning: "border-amber-500/40 bg-amber-500/5",
+  warning: "border-warning/40 bg-warning/10",
   info: "border-border bg-card",
 };
 
@@ -142,7 +142,7 @@ function TrustCentre() {
                     {finding.severity === "blocker" ? (
                       <CircleAlert className="size-3.5 text-destructive" />
                     ) : (
-                      <TriangleAlert className="size-3.5 text-amber-500" />
+                      <TriangleAlert className="size-3.5 text-warning" />
                     )}
                     {finding.title}
                   </p>
@@ -197,9 +197,9 @@ function TrustCentre() {
                       <span
                         className={
                           row.status === "traced"
-                            ? "text-primary"
+                            ? "text-data"
                             : row.status === "partial"
-                              ? "text-amber-500"
+                              ? "text-warning"
                               : "text-destructive"
                         }
                       >

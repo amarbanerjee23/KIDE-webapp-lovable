@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Editor, { loader, type Monaco } from "@monaco-editor/react";
 import * as monacoApi from "monaco-editor";
 import type { editor } from "monaco-editor";
@@ -6,6 +6,8 @@ import {
   applyDiagnostics,
   MONACO_LANGUAGE_ID,
   registerKideLanguages,
+  resolveMonacoTheme,
+  type KideMonacoTheme,
   type SymbolTable,
 } from "@/lib/dsl/monaco-languages";
 import type { Diagnostic, DslKind, WorkspaceFile } from "@/lib/dsl";
@@ -68,6 +70,27 @@ function syncWorkspaceModels(
   }
 }
 
+function useDocumentMonacoTheme(): KideMonacoTheme {
+  const [monacoTheme, setMonacoTheme] = useState<KideMonacoTheme>(() =>
+    resolveMonacoTheme(
+      typeof document !== "undefined" ? document.documentElement.dataset["theme"] : undefined,
+    ),
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    const sync = () => setMonacoTheme(resolveMonacoTheme(root.dataset["theme"]));
+    sync();
+
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
+
+  return monacoTheme;
+}
+
 export default function MonacoDslEditorImpl({
   path,
   kind,
@@ -89,6 +112,7 @@ export default function MonacoDslEditorImpl({
   const onOpenPathRef = useRef(onOpenPath);
   const lastAcceptedRef = useRef({ path, value });
   const revertingRef = useRef(false);
+  const monacoTheme = useDocumentMonacoTheme();
 
   if (lastAcceptedRef.current.path !== path) {
     lastAcceptedRef.current = { path, value };
@@ -126,6 +150,11 @@ export default function MonacoDslEditorImpl({
     if (monaco && model) applyDiagnostics(monaco, model, diagnostics);
   }, [diagnostics, value]);
 
+  useEffect(() => {
+    const monaco = monacoRef.current;
+    if (monaco) monaco.editor.setTheme(monacoTheme);
+  }, [monacoTheme]);
+
   useEffect(
     () => () => {
       for (const model of createdModelsRef.current) {
@@ -139,7 +168,7 @@ export default function MonacoDslEditorImpl({
   return (
     <Editor
       height={height}
-      theme="kide-dark"
+      theme={monacoTheme}
       path={path}
       language={MONACO_LANGUAGE_ID[kind]}
       value={value}

@@ -370,103 +370,135 @@ function Designer() {
           </div>
         </aside>
 
-        <section className="relative min-h-[28rem] min-w-0 flex-1 overflow-auto bg-[radial-gradient(circle,hsl(var(--border))_1px,transparent_1px)] [background-size:20px_20px]">
-          <div
-            ref={surface}
-            className="relative origin-top-left"
-            style={{ width, height, transform: `scale(${zoom})` }}
-            onPointerMove={onPointerMove}
-            onPointerUp={endDrag}
-            onPointerLeave={endDrag}
-            onClick={() => setLinking(null)}
-          >
-            <svg className="pointer-events-none absolute inset-0" width={width} height={height}>
-              <defs>
-                <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
-                  <path d="M0,0 L0,6 L7,3 z" fill="currentColor" />
-                </marker>
-              </defs>
-              {graph.edges.map((edge, edgeIndex) => {
-                const parallel = graph.edges.filter(
-                  (other) => other.from === edge.from && other.to === edge.to,
-                );
-                const rank = parallel.indexOf(edge) - (parallel.length - 1) / 2;
-                const from = graph.nodes.find((node) => node.id === edge.from);
-                const to = graph.nodes.find((node) => node.id === edge.to);
-                if (!from || !to) return null;
-                const x1 = from.x + NODE_WIDTH;
-                const y1 = from.y + NODE_HEIGHT / 2;
-                const x2 = to.x;
-                const y2 = to.y + NODE_HEIGHT / 2;
-                const bend = rank * 34;
-                const mid = (x1 + x2) / 2;
-                const color =
-                  edge.kind === "failure"
-                    ? "text-destructive"
-                    : edge.kind === "conditional"
-                      ? "text-amber-400"
-                      : "text-muted-foreground";
-                return (
-                  <g key={`${edge.id}-${edgeIndex}`} className={color}>
-                    <path
-                      d={`M${x1},${y1} C${mid},${y1 + bend} ${mid},${y2 + bend} ${x2},${y2}`}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.5}
-                      strokeDasharray={edge.kind === "failure" ? "5 4" : undefined}
-                      markerEnd="url(#arrow)"
-                    />
-                    {edge.label ? (
-                      <text
-                        x={mid}
-                        y={(y1 + y2) / 2 + bend - 6}
-                        textAnchor="middle"
-                        className="fill-current text-[10px]"
-                      >
-                        {edge.label}
-                      </text>
-                    ) : null}
-                  </g>
-                );
-              })}
-            </svg>
+        <section className="relative flex min-h-[28rem] min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="relative min-h-0 flex-1 overflow-auto bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] [background-size:20px_20px]">
+            <div
+              ref={surface}
+              className="relative origin-top-left"
+              style={{ width, height, transform: `scale(${zoom})` }}
+              onPointerMove={onPointerMove}
+              onPointerUp={endDrag}
+              onPointerLeave={endDrag}
+              onClick={() => setLinking(null)}
+            >
+              <svg className="pointer-events-none absolute inset-0" width={width} height={height}>
+                <defs>
+                  <marker
+                    id="arrow"
+                    markerWidth="8"
+                    markerHeight="8"
+                    refX="7"
+                    refY="3"
+                    orient="auto"
+                  >
+                    <path d="M0,0 L0,6 L7,3 z" fill="currentColor" />
+                  </marker>
+                </defs>
+                {graph.edges.map((edge, edgeIndex) => {
+                  const parallel = graph.edges.filter(
+                    (other) => other.from === edge.from && other.to === edge.to,
+                  );
+                  const rank = parallel.indexOf(edge) - (parallel.length - 1) / 2;
+                  const from = graph.nodes.find((node) => node.id === edge.from);
+                  const to = graph.nodes.find((node) => node.id === edge.to);
+                  if (!from || !to) return null;
+                  const x1 = from.x + NODE_WIDTH;
+                  const y1 = from.y + NODE_HEIGHT / 2;
+                  const x2 = to.x;
+                  const y2 = to.y + NODE_HEIGHT / 2;
+                  const bend = rank * 34;
+                  const mid = (x1 + x2) / 2;
+                  const color =
+                    edge.kind === "failure"
+                      ? "text-destructive"
+                      : edge.kind === "conditional"
+                        ? "text-activity"
+                        : "text-structure";
+                  return (
+                    <g key={`${edge.id}-${edgeIndex}`} className={color}>
+                      <path
+                        d={`M${x1},${y1} C${mid},${y1 + bend} ${mid},${y2 + bend} ${x2},${y2}`}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.5}
+                        strokeDasharray={edge.kind === "failure" ? "5 4" : undefined}
+                        markerEnd="url(#arrow)"
+                      />
+                      {edge.label ? (
+                        <text
+                          x={mid}
+                          y={(y1 + y2) / 2 + bend - 6}
+                          textAnchor="middle"
+                          className="fill-current text-[10px]"
+                        >
+                          {edge.label}
+                        </text>
+                      ) : null}
+                    </g>
+                  );
+                })}
+              </svg>
 
-            {graph.nodes.map((node) => (
-              <div
-                key={node.id}
-                onPointerDown={(event) => onPointerDown(event, node.id, node.x, node.y)}
-                style={{ left: node.x, top: node.y, width: NODE_WIDTH, height: NODE_HEIGHT }}
-                className={`absolute cursor-grab select-none rounded-md border bg-card p-2 shadow-sm ${
-                  selected === node.id ? "border-primary ring-1 ring-primary" : "border-border"
-                } ${linking === node.id ? "ring-2 ring-amber-400" : ""}`}
-              >
-                <div className="flex items-start justify-between gap-1">
-                  <span className="text-xs font-semibold">{node.id}</span>
-                  {node.duration ? (
-                    <span className="font-mono text-[10px] text-muted-foreground">
-                      {node.duration}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
-                  {node.description || node.performerKind}
-                </p>
-                <p className="mt-1 truncate font-mono text-[10px] text-primary">{node.performer}</p>
-                <button
-                  type="button"
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (canEdit) setLinking(linking === node.id ? null : node.id);
-                  }}
-                  disabled={!canEdit}
-                  title={canEdit ? "Draw a branch from this step" : "Read-only project"}
-                  className="absolute -right-2 top-1/2 size-4 -translate-y-1/2 rounded-full border border-border bg-background text-[9px] leading-none hover:border-primary"
+              {graph.nodes.map((node) => (
+                <div
+                  key={node.id}
+                  onPointerDown={(event) => onPointerDown(event, node.id, node.x, node.y)}
+                  style={{ left: node.x, top: node.y, width: NODE_WIDTH, height: NODE_HEIGHT }}
+                  className={`absolute cursor-grab select-none rounded-md border bg-card p-2 shadow-sm ${
+                    selected === node.id
+                      ? "border-activity ring-1 ring-activity"
+                      : "border-activity/50"
+                  } ${linking === node.id ? "ring-2 ring-activity" : ""}`}
                 >
-                  →
-                </button>
-              </div>
-            ))}
+                  <div className="flex items-start justify-between gap-1">
+                    <span className="text-xs font-semibold">{node.id}</span>
+                    {node.duration ? (
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        {node.duration}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
+                    {node.description || node.performerKind}
+                  </p>
+                  <p className="mt-1 truncate font-mono text-[10px] text-capability">
+                    {node.performer}
+                  </p>
+                  <button
+                    type="button"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (canEdit) setLinking(linking === node.id ? null : node.id);
+                    }}
+                    disabled={!canEdit}
+                    title={canEdit ? "Draw a branch from this step" : "Read-only project"}
+                    className="absolute -right-2 top-1/2 size-4 -translate-y-1/2 rounded-full border border-border bg-background text-[9px] leading-none hover:border-primary"
+                  >
+                    →
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 border-t border-border bg-card/80 px-3 py-1.5 text-[11px]">
+            <span className="font-medium text-muted-foreground">Semantic key:</span>
+            <span className="inline-flex items-center gap-1.5 text-foreground">
+              <span className="size-2.5 rounded-sm bg-capability" />
+              Capability
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-foreground">
+              <span className="size-2.5 rounded-sm bg-activity" />
+              Activity
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-foreground">
+              <span className="size-2.5 rounded-sm bg-data" />
+              Data
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-foreground">
+              <span className="size-2.5 rounded-sm bg-structure" />
+              Structure
+            </span>
           </div>
         </section>
 
@@ -514,7 +546,7 @@ function Designer() {
                   .map((final) => (
                     <div
                       key={final.id}
-                      className="rounded border border-emerald-500/40 bg-background px-2 py-1 text-[11px] text-emerald-400"
+                      className="rounded border border-data/40 bg-data/10 px-2 py-1 text-[11px] text-data"
                     >
                       finishes: {final.label}
                     </div>

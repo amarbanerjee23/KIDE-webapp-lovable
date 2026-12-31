@@ -197,11 +197,152 @@ const SNIPPETS: Record<DslKind, { label: string; detail: string; body: string }[
   ],
 };
 
+export type KideMonacoTheme = "kide-dark" | "kide-light" | "kide-high-contrast";
+
+export function resolveMonacoTheme(theme?: string | null): KideMonacoTheme {
+  if (theme === "light") return "kide-light";
+  if (theme === "high-contrast") return "kide-high-contrast";
+  return "kide-dark";
+}
+
+const CAPABILITY_KEYWORDS = new Set([
+  "Capability",
+  "InterfaceDescription",
+  "compatible",
+  "component",
+  "interface",
+  "implements",
+  "providesControlCapabilities",
+  "commands",
+  "Command",
+  "Commands",
+  "events",
+  "Event",
+  "alarms",
+  "Alarm",
+  "responses",
+  "Response",
+  "Responses",
+  "ResponseAggregation",
+  "fireable",
+  "receivable",
+  "raised",
+  "subscribable",
+  "subscribe",
+  "fire",
+  "raise",
+  "requireCapability",
+  "Publish",
+  "SubscribableItemList",
+  "CommandResponseBlock",
+  "EventBlock",
+  "AlarmBlock",
+  "expectedResponse",
+  "received",
+]);
+
+const ACTIVITY_KEYWORDS = new Set([
+  "Activity",
+  "ActivityDiagram",
+  "activities",
+  "Action",
+  "Operation",
+  "Operations",
+  "operation",
+  "operations",
+  "execute",
+  "nextActivity",
+  "nextActivityDiagram",
+  "childActivityDiagram",
+  "requireOperation",
+  "conditions",
+  "interruptedBy",
+  "interrupts",
+  "entryAction",
+  "exitAction",
+  "transition",
+  "trigger",
+  "time",
+  "secs",
+  "mins",
+  "hrs",
+  "days",
+  "async",
+  "onFail",
+  "onSuccess",
+  "Validate",
+]);
+
+const DATA_KEYWORDS = new Set([
+  "DataModel",
+  "DataPoint",
+  "DataPoints",
+  "DataPointBlock",
+  "data",
+  "dataPoints",
+  "primitives",
+  "composites",
+  "inputData",
+  "inputParameters",
+  "parameters",
+  "parameterTranslations",
+  "translatedParameters",
+  "providesOutcomes",
+  "outcome",
+  "produces",
+  "result",
+  "results",
+  "final",
+  "return",
+  "boolean",
+  "int",
+  "float",
+  "string",
+  "date",
+  "object",
+  "true",
+  "false",
+  "Value",
+  "Values",
+  "Min",
+  "Max",
+  "Possible",
+  "subscribedDataPoints",
+  "subscribedEvents",
+  "subscribedAlarms",
+  "operatingStates",
+  "states",
+  "startStates",
+  "endStates",
+  "currentState",
+  "nextState",
+]);
+
 function monarchFor(kind: DslKind): languages.IMonarchLanguage {
+  const capabilityKeywords: string[] = [];
+  const activityKeywords: string[] = [];
+  const dataKeywords: string[] = [];
+  const structureKeywords: string[] = [];
+
+  for (const keyword of DSL_KEYWORDS[kind]) {
+    if (CAPABILITY_KEYWORDS.has(keyword)) {
+      capabilityKeywords.push(keyword);
+    } else if (ACTIVITY_KEYWORDS.has(keyword)) {
+      activityKeywords.push(keyword);
+    } else if (DATA_KEYWORDS.has(keyword)) {
+      dataKeywords.push(keyword);
+    } else {
+      structureKeywords.push(keyword);
+    }
+  }
+
   return {
     defaultToken: "",
     ignoreCase: false,
-    keywords: DSL_KEYWORDS[kind],
+    capabilityKeywords,
+    activityKeywords,
+    dataKeywords,
+    structureKeywords,
     tokenizer: {
       root: [
         [/\/\/.*$/, "comment"],
@@ -210,7 +351,18 @@ function monarchFor(kind: DslKind): languages.IMonarchLanguage {
         [/'([^'\\]|\\.)*'/, "string"],
         [/\b\d+\.\d+\b/, "number.float"],
         [/\b\d+\b/, "number"],
-        [/\^?[A-Za-z_][\w]*/, { cases: { "@keywords": "keyword", "@default": "identifier" } }],
+        [
+          /\^?[A-Za-z_][\w]*/,
+          {
+            cases: {
+              "@capabilityKeywords": "keyword.capability",
+              "@activityKeywords": "keyword.activity",
+              "@dataKeywords": "keyword.data",
+              "@structureKeywords": "keyword.structure",
+              "@default": "identifier",
+            },
+          },
+        ],
         [/[{}()[\]]/, "@brackets"],
         [/[=><:,.;]+/, "delimiter"],
       ],
@@ -457,23 +609,83 @@ export function registerKideLanguages(
     base: "vs-dark",
     inherit: true,
     rules: [
-      { token: "keyword", foreground: "8AB4F8", fontStyle: "bold" },
+      { token: "keyword.capability", foreground: "66A5FF", fontStyle: "bold" },
+      { token: "keyword.activity", foreground: "EB9F2C", fontStyle: "bold" },
+      { token: "keyword.data", foreground: "49C285", fontStyle: "bold" },
+      { token: "keyword.structure", foreground: "8F9DAF", fontStyle: "bold" },
+      { token: "keyword", foreground: "8F9DAF", fontStyle: "bold" },
       { token: "identifier", foreground: "E6EAF2" },
-      { token: "string", foreground: "7FD1A6" },
-      { token: "number", foreground: "E6B168" },
-      { token: "number.float", foreground: "E6B168" },
-      { token: "comment", foreground: "6B7689", fontStyle: "italic" },
+      { token: "string", foreground: "49C285" },
+      { token: "number", foreground: "EB9F2C" },
+      { token: "number.float", foreground: "EB9F2C" },
+      { token: "comment", foreground: "7C889C", fontStyle: "italic" },
       { token: "delimiter", foreground: "9AA6BA" },
     ],
     colors: {
       "editor.background": "#0E1117",
       "editor.foreground": "#E6EAF2",
-      "editorLineNumber.foreground": "#4C566B",
-      "editorLineNumber.activeForeground": "#8AB4F8",
+      "editorLineNumber.foreground": "#606E85",
+      "editorLineNumber.activeForeground": "#66A5FF",
       "editor.lineHighlightBackground": "#161B24",
-      "editorCursor.foreground": "#8AB4F8",
+      "editorCursor.foreground": "#66A5FF",
       "editorIndentGuide.background1": "#1D2430",
       "editorGutter.background": "#0E1117",
+    },
+  });
+
+  monaco.editor.defineTheme("kide-light", {
+    base: "vs",
+    inherit: true,
+    rules: [
+      { token: "keyword.capability", foreground: "175BBE", fontStyle: "bold" },
+      { token: "keyword.activity", foreground: "9A5100", fontStyle: "bold" },
+      { token: "keyword.data", foreground: "006F3A", fontStyle: "bold" },
+      { token: "keyword.structure", foreground: "526177", fontStyle: "bold" },
+      { token: "keyword", foreground: "526177", fontStyle: "bold" },
+      { token: "identifier", foreground: "1F2430" },
+      { token: "string", foreground: "006F3A" },
+      { token: "number", foreground: "9A5100" },
+      { token: "number.float", foreground: "9A5100" },
+      { token: "comment", foreground: "5C6A80", fontStyle: "italic" },
+      { token: "delimiter", foreground: "526177" },
+    ],
+    colors: {
+      "editor.background": "#F4F6FA",
+      "editor.foreground": "#1F2430",
+      "editorLineNumber.foreground": "#606E85",
+      "editorLineNumber.activeForeground": "#175BBE",
+      "editor.lineHighlightBackground": "#E9EEF7",
+      "editorCursor.foreground": "#175BBE",
+      "editorIndentGuide.background1": "#DCE3ED",
+      "editorGutter.background": "#F4F6FA",
+    },
+  });
+
+  monaco.editor.defineTheme("kide-high-contrast", {
+    base: "hc-black",
+    inherit: true,
+    rules: [
+      { token: "keyword.capability", foreground: "85CEFF", fontStyle: "bold" },
+      { token: "keyword.activity", foreground: "FFBF43", fontStyle: "bold" },
+      { token: "keyword.data", foreground: "5AEE9E", fontStyle: "bold" },
+      { token: "keyword.structure", foreground: "C9D2DE", fontStyle: "bold" },
+      { token: "keyword", foreground: "C9D2DE", fontStyle: "bold" },
+      { token: "identifier", foreground: "FFFFFF" },
+      { token: "string", foreground: "5AEE9E" },
+      { token: "number", foreground: "FFBF43" },
+      { token: "number.float", foreground: "FFBF43" },
+      { token: "comment", foreground: "B8C4D6", fontStyle: "italic" },
+      { token: "delimiter", foreground: "E2E8F0" },
+    ],
+    colors: {
+      "editor.background": "#000000",
+      "editor.foreground": "#FFFFFF",
+      "editorLineNumber.foreground": "#C9D2DE",
+      "editorLineNumber.activeForeground": "#85CEFF",
+      "editor.lineHighlightBackground": "#141414",
+      "editorCursor.foreground": "#85CEFF",
+      "editorIndentGuide.background1": "#404040",
+      "editorGutter.background": "#000000",
     },
   });
 }

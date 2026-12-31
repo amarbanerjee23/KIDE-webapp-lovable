@@ -27,7 +27,7 @@ export const Route = createFileRoute("/qualification")({
 });
 
 function StatusIcon({ status }: { status: "pass" | "fail" | "not-applicable" }) {
-  if (status === "pass") return <CircleCheck className="size-4 shrink-0 text-emerald-400" />;
+  if (status === "pass") return <CircleCheck className="size-4 shrink-0 text-data" />;
   if (status === "fail") return <CircleAlert className="size-4 shrink-0 text-destructive" />;
   return <CircleSlash className="size-4 shrink-0 text-muted-foreground" />;
 }
@@ -65,12 +65,12 @@ function Qualification() {
           <section
             className={`flex items-start gap-3 rounded-lg border p-4 ${
               qualification.qualified
-                ? "border-emerald-500/40 bg-emerald-500/5"
+                ? "border-data/40 bg-data/10"
                 : "border-destructive/40 bg-destructive/5"
             }`}
           >
             <ShieldCheck
-              className={`mt-0.5 size-5 ${qualification.qualified ? "text-emerald-400" : "text-destructive"}`}
+              className={`mt-0.5 size-5 ${qualification.qualified ? "text-data" : "text-destructive"}`}
             />
             <div>
               <h2 className="text-sm font-semibold">

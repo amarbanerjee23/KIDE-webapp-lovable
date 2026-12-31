@@ -394,7 +394,7 @@ function ReleaseCentre() {
                   ))}
                 </div>
                 {codegenBundle.artifacts[0] && (
-                  <pre className="mt-3 max-h-80 w-full max-w-full overflow-auto rounded-md border border-border/70 bg-[#0E1117] p-3 font-mono text-[11px] leading-relaxed">
+                  <pre className="mt-3 max-h-80 w-full max-w-full overflow-auto rounded-md border border-border/70 bg-code-surface p-3 font-mono text-[11px] leading-relaxed text-code-foreground">
                     {codegenBundle.artifacts[0].content}
                   </pre>
                 )}
