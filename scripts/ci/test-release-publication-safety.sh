@@ -116,6 +116,19 @@ grep -q 'GCP_WORKLOAD_IDENTITY_PROVIDER' "$qualification_workflow" ||
   fail "production qualification must require workload identity configuration"
 grep -q 'GCP_PRODUCTION_SERVICE_ACCOUNT' "$qualification_workflow" ||
   fail "production qualification must use a dedicated production service account"
+for gcp_workflow in \
+  ".github/workflows/deploy-production.yml" \
+  ".github/workflows/attest-existing-production.yml" \
+  ".github/workflows/production-qualification.yml" \
+  ".github/workflows/production-recovery-drill.yml"; do
+  test -s "$gcp_workflow" || fail "required GCP workflow missing: $gcp_workflow"
+  grep -Fq 'deploy/gcp/validate-wif-identity.sh' "$gcp_workflow" ||
+    fail "$gcp_workflow must validate GCP WIF configuration via deploy/gcp/validate-wif-identity.sh"
+done
+test -x deploy/gcp/validate-wif-identity.sh ||
+  fail "deploy/gcp/validate-wif-identity.sh must be executable"
+bash -n deploy/gcp/validate-wif-identity.sh ||
+  fail "deploy/gcp/validate-wif-identity.sh failed bash syntax check"
 grep -q 'GITHUB_REF.*refs/heads/main' "$qualification_workflow" ||
   fail "production qualification must refuse non-main dispatches"
 grep -q 'capture-acceptance.sh' "$qualification_workflow" ||
@@ -209,6 +222,40 @@ JS
 
 if ACCEPTANCE_FILE="$tmp/bad.json" EXPECTED_COMMIT_SHA="$sha"    bash scripts/release/validate-publication.sh >/dev/null 2>&1; then
   fail "publication validator accepted evidence for the wrong commit"
+fi
+
+env -i PATH="$PATH" \
+  GCP_PROJECT_ID="kide-prod" \
+  GCP_WORKLOAD_IDENTITY_PROVIDER="projects/123456789012/locations/global/workloadIdentityPools/github-pool/providers/github-provider" \
+  GCP_SERVICE_ACCOUNT="release-sa@kide-prod.iam.gserviceaccount.com" \
+  bash deploy/gcp/validate-wif-identity.sh >/dev/null ||
+  fail "shared WIF validator rejected valid identity configuration"
+
+if env -i PATH="$PATH" \
+  GCP_PROJECT_ID="kide-prod" \
+  GCP_WORKLOAD_IDENTITY_PROVIDER="projects/kide-prod/locations/global/workloadIdentityPools/github-pool/providers/github-provider" \
+  GCP_SERVICE_ACCOUNT="release-sa@kide-prod.iam.gserviceaccount.com" \
+  bash deploy/gcp/validate-wif-identity.sh >"$tmp/wif-bad.out" 2>&1; then
+  fail "shared WIF validator accepted string project ID instead of numeric project number"
+fi
+if grep -Fq "projects/kide-prod/" "$tmp/wif-bad.out"; then
+  fail "shared WIF validator echoed malformed provider secret value"
+fi
+
+if env -i PATH="$PATH" \
+  GCP_PROJECT_ID="kide-prod" \
+  GCP_WORKLOAD_IDENTITY_PROVIDER="https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github-pool/providers/github-provider" \
+  GCP_SERVICE_ACCOUNT="release-sa@kide-prod.iam.gserviceaccount.com" \
+  bash deploy/gcp/validate-wif-identity.sh >/dev/null 2>&1; then
+  fail "shared WIF validator accepted URL-prefixed provider"
+fi
+
+if env -i PATH="$PATH" \
+  GCP_PROJECT_ID="kide-prod" \
+  GCP_WORKLOAD_IDENTITY_PROVIDER=$'projects/123456789012/locations/global/workloadIdentityPools/github-pool/providers/github-provider\n' \
+  GCP_SERVICE_ACCOUNT="release-sa@kide-prod.iam.gserviceaccount.com" \
+  bash deploy/gcp/validate-wif-identity.sh >/dev/null 2>&1; then
+  fail "shared WIF validator accepted trailing newline in provider"
 fi
 
 echo "Guarded official release publication contracts passed."

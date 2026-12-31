@@ -81,7 +81,7 @@ For the official release path, dispatch **Production deployment qualification** 
 
 - variable `GCP_PROJECT_ID`;
 - optional variables `GCP_REGION` and `GCP_SERVICE_NAME` (defaults are `us-central1` and `kide-webapp`);
-- secret `GCP_WORKLOAD_IDENTITY_PROVIDER`;
+- secret `GCP_WORKLOAD_IDENTITY_PROVIDER` (full Workload Identity Provider resource name: `projects/<project_number>/locations/global/workloadIdentityPools/<pool_id>/providers/<provider_id>`, using the numeric project number with no URL prefix or surrounding whitespace);
 - secret `GCP_PRODUCTION_SERVICE_ACCOUNT`.
 
 The workflow uses short-lived Workload Identity Federation credentials, uploads a

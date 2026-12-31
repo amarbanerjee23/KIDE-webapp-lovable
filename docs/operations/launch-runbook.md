@@ -42,7 +42,12 @@ Do not deploy directly from a local feature branch or a pull-request checkout.
    a commit-specific deployment evidence artifact for 90 days.
 
 The GitHub `production` environment must provide `GCP_PROJECT_ID`,
-`GCP_WORKLOAD_IDENTITY_PROVIDER`, and `GCP_PRODUCTION_SERVICE_ACCOUNT`.
+`GCP_WORKLOAD_IDENTITY_PROVIDER` (full Workload Identity Provider resource name:
+`projects/<project_number>/locations/global/workloadIdentityPools/<pool_id>/providers/<provider_id>`,
+using the numeric GCP project number with no URL prefix or leading/trailing
+whitespace), and `GCP_PRODUCTION_SERVICE_ACCOUNT`. The `production-recovery`
+environment must likewise set `GCP_WORKLOAD_IDENTITY_PROVIDER` to that full
+resource name alongside `GCP_RECOVERY_SERVICE_ACCOUNT`.
 Optional configuration is `GCP_REGION` (default `us-central1`),
 `GCP_SERVICE_NAME` (default `kide-webapp`),
 `GCP_ARTIFACT_REPOSITORY` (default `kide`), and
