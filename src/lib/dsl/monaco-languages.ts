@@ -22,6 +22,7 @@ export const MONACO_LANGUAGE_ID: Record<DslKind, string> = {
   mncspec: "kide-mnc",
   cap: "kide-cap",
   activity: "kide-activity",
+  krl: "kide-krl",
 };
 
 /** Names declared across the open workspace, by category. */
@@ -65,6 +66,7 @@ const RELEVANT_SYMBOLS: Record<DslKind, RefKind[]> = {
     "command",
     "event",
   ],
+  krl: ["namespace", "query", "template"],
 };
 
 const SYMBOL_LABEL: Record<RefKind, string> = {
@@ -84,6 +86,9 @@ const SYMBOL_LABEL: Record<RefKind, string> = {
   operatingState: "operating state",
   interfaceItem: "interface item",
   outcomeItem: "capability outcome",
+  namespace: "KRL namespace",
+  query: "KRL query",
+  template: "KRL template",
 };
 
 /** Plain-language documentation shown on hover and beside completions. */
@@ -136,6 +141,19 @@ const KEYWORD_DOCS: Record<string, string> = {
   interrupts: "The activity this one is allowed to interrupt.",
   time: "How long this step is expected to take.",
   final: "Ends the workflow and produces the named result.",
+  knowledge:
+    "Declares a KRL knowledge model with namespaces, facts, queries, templates, and targets.",
+  namespace: "Maps a short prefix to an absolute http, https, or urn namespace IRI.",
+  fact: "Asserts a typed subject-predicate-object knowledge triple.",
+  query: "Defines or invokes a parameterized pattern-matching query over knowledge facts.",
+  match: "Triple patterns that bind query variables against declared knowledge facts.",
+  where: "Filter conditions applied to matched query rows.",
+  select: "Variables projected into each returned query row.",
+  template: "Defines a parameterized code-generation template or selects one for a target.",
+  body: "The template text containing `${placeholder}` substitutions.",
+  target: "Declares a concrete code-generation output bound to a template and values.",
+  output: "Portable relative path for the generated artifact.",
+  bind: "Binds a template parameter to a literal value or a single-row KRL query.",
 };
 
 const SNIPPETS: Record<DslKind, { label: string; detail: string; body: string }[]> = {
@@ -195,6 +213,28 @@ const SNIPPETS: Record<DslKind, { label: string; detail: string; body: string }[
       body: "conditions {\n  from ${1:Step} if outcome is ${2:Outcome} => nextActivity : ${3:NextStep}\n}",
     },
   ],
+  krl: [
+    {
+      label: "knowledge",
+      detail: "New KRL knowledge model",
+      body: 'knowledge ${1:ModelName} {\n  namespace ${2:kide} = "${3:https://kide.dev/ontology/v1#}";\n}',
+    },
+    {
+      label: "query",
+      detail: "New KRL query",
+      body: "query ${1:FindResource}(${2:param}: ${3:iri}) {\n  match ?${4:subject} ${5:kide:predicate} ?${2:param};\n  select ?${4:subject};\n}",
+    },
+    {
+      label: "template",
+      detail: "New KRL template",
+      body: 'template ${1:JavaBinding}(${2:name}: string) for ${3:java}\n  body "public final class \\${${2:name}} {}";',
+    },
+    {
+      label: "target",
+      detail: "New KRL generation target",
+      body: 'target ${1:BindingTarget} type ${2:java} {\n  template ${3:JavaBinding};\n  output "generated/${1:BindingTarget}.java";\n  bind ${4:name}: string = string "${1:BindingTarget}";\n}',
+    },
+  ],
 };
 
 function monarchFor(kind: DslKind): languages.IMonarchLanguage {
@@ -211,8 +251,9 @@ function monarchFor(kind: DslKind): languages.IMonarchLanguage {
         [/\b\d+\.\d+\b/, "number.float"],
         [/\b\d+\b/, "number"],
         [/\^?[A-Za-z_][\w]*/, { cases: { "@keywords": "keyword", "@default": "identifier" } }],
+        [/\?[A-Za-z_][\w]*/, "identifier"],
         [/[{}()[\]]/, "@brackets"],
-        [/[=><:,.;]+/, "delimiter"],
+        [/[=><!:,.;]+/, "delimiter"],
       ],
       comment: [
         [/[^/*]+/, "comment"],

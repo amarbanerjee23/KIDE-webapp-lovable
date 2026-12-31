@@ -678,3 +678,28 @@ export function targetLabel(target: CodegenTarget): string {
 }
 
 export const CODEGEN_TARGETS: CodegenTarget[] = ["ros2-python", "iec61131-st", "zetta-node"];
+
+export {
+  EMPTY_KNOWLEDGE_DATASET,
+  generateKrlCode,
+  JavaGenerationTarget,
+  knowledgeIri,
+  knowledgeLiteral,
+  KrlGenerationError,
+  KrlGenerationService,
+  KrlGenerationTargetRegistry,
+  KrlNamespaceResolver,
+  KrlQueryEngine,
+  KrlTemplateRenderer,
+  KrlValues,
+  requireSafeGenerationPath,
+  SemanticValue,
+  type KnowledgeDataset,
+  type KnowledgeTerm,
+  type KnowledgeTriple,
+  type KrlCodegenBundle,
+  type KrlGeneratedArtifact,
+  type KrlGenerationOptions,
+  type KrlGenerationOutput,
+  type KrlGenerationTarget,
+} from "./krl-codegen";

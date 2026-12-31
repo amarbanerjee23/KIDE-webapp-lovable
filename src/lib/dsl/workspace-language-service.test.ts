@@ -97,4 +97,53 @@ describe("workspace language service", () => {
   it("returns no navigation target outside a symbol range", () => {
     expect(findDefinitions(index, "Ecre.dml", 0)).toEqual([]);
   });
+
+  it("indexes KRL namespaces, queries, and templates and resolves definitions and references", () => {
+    const krlSource = `knowledge GoldenKrl {
+  namespace kide = "https://kide.dev/ontology/v1#";
+  fact kide:Camera kide:providesCapability iri "urn:kide:capability:Observe";
+  query FindObserve(capability: iri) {
+    match ?device kide:providesCapability ?capability;
+    select ?device;
+  }
+  template JavaBinding(name: string, resource: iri) for java
+    body "public final class \${name} {}";
+  target ObserveBinding type java {
+    template JavaBinding;
+    output "generated/ObserveBinding.java";
+    bind name: string = string "ObserveBinding";
+    bind resource: iri = query FindObserve(iri "urn:kide:capability:Observe").device;
+  }
+}`;
+    const krlWorkspace = linkWorkspace([{ path: "golden.krl", kind: "krl", source: krlSource }]);
+    const krlIndex = buildWorkspaceLanguageIndex(krlWorkspace);
+
+    expect(
+      krlIndex.definitions.some((entry) => entry.kind === "namespace" && entry.name === "kide"),
+    ).toBe(true);
+    expect(
+      krlIndex.definitions.some((entry) => entry.kind === "query" && entry.name === "FindObserve"),
+    ).toBe(true);
+    expect(
+      krlIndex.definitions.some(
+        (entry) => entry.kind === "template" && entry.name === "JavaBinding",
+      ),
+    ).toBe(true);
+
+    const krlFile = krlWorkspace.files[0]!;
+    const templateRef = krlFile.result.references.find((ref) => ref.kind === "template")!;
+    const queryRef = krlFile.result.references.find((ref) => ref.kind === "query")!;
+
+    expect(findDefinitions(krlIndex, "golden.krl", templateRef.offset)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "template", name: "JavaBinding", path: "golden.krl" }),
+      ]),
+    );
+    expect(findDefinitions(krlIndex, "golden.krl", queryRef.offset)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "query", name: "FindObserve", path: "golden.krl" }),
+      ]),
+    );
+    expect(findReferences(krlIndex, "golden.krl", queryRef.offset, true)).toHaveLength(2);
+  });
 });
