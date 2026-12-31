@@ -13,7 +13,7 @@ import type { SynthesisReport } from "./synthesis";
 import type { AssuranceReport } from "./assurance";
 import { sha256 } from "./sha256";
 import type { GraphSynthesisInputEvidence } from "./graph-synthesis-promotion";
-import type { CodegenBundle } from "./codegen";
+import { isSafeRelativeArtifactPath, type CodegenBundle } from "./codegen";
 
 export interface ReleaseArtifact {
   path: string;
@@ -129,8 +129,19 @@ export function buildRelease(
     );
   }
 
+  let hasUnsafeCodegenArtifact = false;
+  const deployPaths = new Set<string>();
   for (const bundle of evidenceContext?.codegenBundles ?? []) {
     for (const generated of bundle.artifacts) {
+      if (
+        !isSafeRelativeArtifactPath(generated.path) ||
+        generated.content.includes("\0") ||
+        deployPaths.has(generated.path)
+      ) {
+        hasUnsafeCodegenArtifact = true;
+        continue;
+      }
+      deployPaths.add(generated.path);
       artifacts.push(artifact(`deploy/${generated.path}`, "code", generated.content));
     }
     artifacts.push(
@@ -139,6 +150,7 @@ export function buildRelease(
         "evidence",
         canonical({
           target: bundle.target,
+          targetVersion: bundle.targetVersion,
           label: bundle.label,
           generator: bundle.generator,
           modelFingerprint: bundle.modelFingerprint,
@@ -176,7 +188,10 @@ export function buildRelease(
   if (evidenceContext?.approvalCurrent === false) {
     blockedBy.push("Current reviewer approval");
   }
-  if ((evidenceContext?.codegenBundles ?? []).some((bundle) => !bundle.validation.ready)) {
+  if (
+    hasUnsafeCodegenArtifact ||
+    (evidenceContext?.codegenBundles ?? []).some((bundle) => !bundle.validation.ready)
+  ) {
     blockedBy.push("Generated deployment code");
   }
 
@@ -191,10 +206,11 @@ export function buildRelease(
     tracedPercent: assurance.tracedPercent,
     codegen: (evidenceContext?.codegenBundles ?? []).map((bundle) => ({
       target: bundle.target,
+      targetVersion: bundle.targetVersion,
       generator: bundle.generator,
       modelFingerprint: bundle.modelFingerprint,
       bundleFingerprint: bundle.bundleFingerprint,
-      ready: bundle.validation.ready,
+      ready: bundle.validation.ready && !hasUnsafeCodegenArtifact,
     })),
     artifacts: artifacts.map(({ path, kind, bytes, sha256: hash }) => ({
       path,

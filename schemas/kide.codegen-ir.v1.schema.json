@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kide.dev/schemas/kide.codegen-ir.v1.schema.json",
+  "title": "KIDE Canonical Code Generation IR (v1)",
+  "description": "Versioned intermediate representation shared by KIDE desktop (Java) and KIDE-webapp-lovable (TypeScript) for deterministic multi-target code generation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "candidateId",
+    "candidateName",
+    "candidateFingerprint",
+    "nodes",
+    "fingerprint"
+  ],
+  "properties": {
+    "format": {
+      "const": "kide.codegen-ir/1"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "candidateId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "candidateName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "candidateFingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/CodegenNode"
+      }
+    }
+  },
+  "$defs": {
+    "CodegenParameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "CodegenSignal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "parameters"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CodegenParameter"
+          }
+        }
+      }
+    },
+    "CodegenNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "componentInterface",
+        "commands",
+        "events",
+        "responses",
+        "alarms"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "componentInterface": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CodegenSignal"
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CodegenSignal"
+          }
+        },
+        "responses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CodegenSignal"
+          }
+        },
+        "alarms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CodegenSignal"
+          }
+        }
+      }
+    }
+  }
+}

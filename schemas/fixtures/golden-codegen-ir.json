@@ -1,0 +1,83 @@
+{
+  "format": "kide.codegen-ir/1",
+  "version": "kide-codegen 1.0.0",
+  "candidateId": "cand-greenhouse-01",
+  "candidateName": "GreenhouseIrrigation",
+  "candidateFingerprint": "a860f7f745ff7f9360e165be3d97b056c44301b8e5c3b4595ca0bd501e04420f",
+  "nodes": [
+    {
+      "name": "IrrigationSupervisor",
+      "componentInterface": "ValveActuator",
+      "commands": [
+        {
+          "name": "CloseValve",
+          "parameters": [
+            {
+              "name": "reason",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "OpenValve",
+          "parameters": [
+            {
+              "name": "zoneId",
+              "type": "int"
+            },
+            {
+              "name": "flowRate",
+              "type": "float"
+            },
+            {
+              "name": "force",
+              "type": "boolean"
+            },
+            {
+              "name": "scheduledAt",
+              "type": "date"
+            },
+            {
+              "name": "tags",
+              "type": "string[]"
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "name": "ValveOpened",
+          "parameters": [
+            {
+              "name": "zoneId",
+              "type": "int"
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "name": "ValveAck",
+          "parameters": [
+            {
+              "name": "accepted",
+              "type": "boolean"
+            }
+          ]
+        }
+      ],
+      "alarms": [
+        {
+          "name": "OverPressure",
+          "parameters": [
+            {
+              "name": "pressureBar",
+              "type": "float"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fingerprint": "c1bf93920bbbb64a868e15e7efa5ad37d4a851a05cd285849f5177eb4a8bb613"
+}

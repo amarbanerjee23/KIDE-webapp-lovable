@@ -327,4 +327,55 @@ if (commands < 1) throw new Error("Structured Text runtime contract found no com
 console.log(JSON.stringify({ functionBlocks: blocks.length, commands }));
 JS
 
-echo "Generated ROS 2, Zetta and Structured Text runtime contracts executed successfully."
+# --- Java runtime contract -------------------------------------------------
+mapfile -t java_files < <(find "$tmp/generated/java" -type f -name '*.java' | sort)
+[[ "${#java_files[@]}" -gt 0 ]] || fail "Java fixture is missing generated .java source"
+mkdir -p "$tmp/java-runtime"
+javac -encoding UTF-8 -d "$tmp/java-runtime" "${java_files[@]}"
+
+java_class_name="$(basename "${java_files[0]}" .java)"
+cat >"$tmp/JavaRuntimeRunner.java" <<'JAVA'
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
+public final class JavaRuntimeRunner {
+    public static void main(String[] args) throws Exception {
+        Class<?> controllerClass = Class.forName("com.kide.generated." + args[0]);
+        Object controller = controllerClass.getDeclaredConstructor().newInstance();
+        int sent = 0;
+        int handled = 0;
+        for (Method method : controllerClass.getDeclaredMethods()) {
+            if (method.getName().startsWith("send_")) {
+                Class<?>[] paramTypes = method.getParameterTypes();
+                Object[] values = new Object[paramTypes.length];
+                for (int i = 0; i < paramTypes.length; i++) {
+                    Class<?> t = paramTypes[i];
+                    if (t == int.class) values[i] = 7;
+                    else if (t == double.class) values[i] = 1.5;
+                    else if (t == boolean.class) values[i] = true;
+                    else if (t == String.class) values[i] = "sample";
+                    else if (List.class.isAssignableFrom(t)) values[i] = new ArrayList<>(List.of("sample"));
+                    else values[i] = Map.of("sample", true);
+                }
+                method.invoke(controller, values);
+                sent++;
+            } else if (method.getName().startsWith("on_")) {
+                method.invoke(controller, Collections.singletonMap("sample", true));
+                handled++;
+            }
+        }
+        if (sent < 1) {
+            throw new IllegalStateException("Generated Java controller exposed no send_* command methods");
+        }
+        System.out.println("{\"javaCommandsExecuted\":" + sent + ",\"javaSignalHandlersExecuted\":" + handled + "}");
+    }
+}
+JAVA
+
+javac -encoding UTF-8 -cp "$tmp/java-runtime" -d "$tmp/java-runtime" "$tmp/JavaRuntimeRunner.java"
+java -cp "$tmp/java-runtime" JavaRuntimeRunner "$java_class_name"
+
+echo "Generated Java, ROS 2, Zetta and Structured Text runtime contracts executed successfully."

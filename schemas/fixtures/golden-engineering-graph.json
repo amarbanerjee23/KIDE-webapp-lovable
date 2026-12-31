@@ -1,0 +1,100 @@
+{
+  "format": "kide.engineering-graph/1",
+  "title": "GreenhouseControl.mncspec",
+  "subtitle": "KIDE MNCSPEC · model-derived engineering diagram",
+  "nodes": [
+    {
+      "id": "n0",
+      "label": "Control node: IrrigationSupervisor",
+      "description": "Primary greenhouse irrigation supervisor",
+      "lane": 0,
+      "kind": "root"
+    },
+    {
+      "id": "n1",
+      "label": "Interface: ValveActuator",
+      "description": "Solenoid valve & flow monitor",
+      "lane": 1,
+      "kind": "device"
+    },
+    {
+      "id": "n2",
+      "label": "Capability: DispenseWater",
+      "description": "",
+      "lane": 0,
+      "kind": "capability"
+    },
+    {
+      "id": "n3",
+      "label": "Data model: MoistureReading",
+      "description": "Sensor telemetry <raw & normalized>",
+      "lane": 1,
+      "kind": "data"
+    },
+    {
+      "id": "n4",
+      "label": "Operation: ComputeValveDuty",
+      "description": "",
+      "lane": 1,
+      "kind": "operation"
+    },
+    {
+      "id": "n5",
+      "label": "Activity: IrrigateZone",
+      "description": "Executes zone \"A\" watering cycle",
+      "lane": 1,
+      "kind": "activity"
+    },
+    {
+      "id": "n6",
+      "label": "command: OpenValve",
+      "description": "",
+      "lane": 2,
+      "kind": "signal"
+    },
+    {
+      "id": "n7",
+      "label": "alarm: OverPressure",
+      "description": "Pressure > 4.5 bar",
+      "lane": 2,
+      "kind": "signal"
+    }
+  ],
+  "edges": [
+    {
+      "from": "n0",
+      "to": "n1",
+      "label": "implements"
+    },
+    {
+      "from": "n2",
+      "to": "n1",
+      "label": "compatible"
+    },
+    {
+      "from": "n5",
+      "to": "n2",
+      "label": "requires"
+    },
+    {
+      "from": "n5",
+      "to": "n4",
+      "label": "requires"
+    },
+    {
+      "from": "n3",
+      "to": "n4",
+      "label": "input"
+    },
+    {
+      "from": "n1",
+      "to": "n6",
+      "label": "command"
+    },
+    {
+      "from": "n1",
+      "to": "n7",
+      "label": "alarm"
+    }
+  ]
+}

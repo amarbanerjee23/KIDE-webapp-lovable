@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kide.dev/schemas/kide.engineering-graph.v1.schema.json",
+  "title": "KIDE Canonical Engineering Graph (v1)",
+  "description": "Versioned parsed engineering graph shared by KIDE desktop (Java) and KIDE-webapp-lovable (TypeScript) for deterministic UML 2.5.1 XMI, SysML v2.0 textual, trace sidecar, and AST SVG export.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "title", "subtitle", "nodes", "edges"],
+  "properties": {
+    "format": {
+      "const": "kide.engineering-graph/1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subtitle": {
+      "type": "string"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/GraphNode"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/GraphEdge"
+      }
+    }
+  },
+  "$defs": {
+    "NodeKind": {
+      "type": "string",
+      "enum": [
+        "root",
+        "data",
+        "operation",
+        "device",
+        "capability",
+        "activity",
+        "signal"
+      ]
+    },
+    "GraphNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "description", "lane", "kind"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "lane": {
+          "type": "integer",
+          "enum": [0, 1, 2]
+        },
+        "kind": {
+          "$ref": "#/$defs/NodeKind"
+        }
+      }
+    },
+    "GraphEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "label"],
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}
