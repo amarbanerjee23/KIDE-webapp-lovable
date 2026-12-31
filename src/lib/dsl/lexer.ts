@@ -20,7 +20,7 @@ export interface Token {
   column: number;
 }
 
-const PUNCT_2 = ["=>", "->", ".*"];
+const PUNCT_2 = ["=>", "->", ".*", "==", "!=", "<=", ">="];
 const PUNCT_1 = "{}[]()<>,:;=+-*/&|.'\"!?%@#~^";
 
 const ID_START = /[A-Za-z_]/;

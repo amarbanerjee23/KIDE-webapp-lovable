@@ -2,6 +2,7 @@ import type {
   ActivityFileNode,
   CapabilityFileNode,
   DataPackageNode,
+  KnowledgeModelNode,
   MncModelNode,
   Named,
   OperationDescriptionsNode,
@@ -46,7 +47,7 @@ const KIND_COMPATIBILITY: Partial<Record<RefKind, RefKind[]>> = {
 };
 
 function simpleName(name: string): string {
-  return name.split(".").pop() ?? name;
+  return name.split(/[.:]/).pop() ?? name;
 }
 
 function addDefinition(
@@ -156,6 +157,19 @@ function collectDefinitions(workspace: Workspace): WorkspaceDefinitionLocation[]
         addParameters(definitions, file.path, diagram.results);
         for (const activity of diagram.activities) {
           addDefinition(definitions, file.path, ["activity"], activity);
+        }
+      }
+      continue;
+    }
+
+    if (ast.node === "KnowledgeModel") {
+      for (const declaration of (ast as KnowledgeModelNode).declarations) {
+        if (declaration.node === "Namespace") {
+          addDefinition(definitions, file.path, ["namespace"], declaration);
+        } else if (declaration.node === "Query") {
+          addDefinition(definitions, file.path, ["query"], declaration);
+        } else if (declaration.node === "Template") {
+          addDefinition(definitions, file.path, ["template"], declaration);
         }
       }
     }

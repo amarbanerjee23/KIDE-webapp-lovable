@@ -81,5 +81,7 @@ export function starterSourceForKind(kind: DslKind, path: string): string {
       return `Capability ${name} compatible component interface Device {\n}\n`;
     case "activity":
       return `ActivityDiagram ${name}\nhas activities {\n}\n`;
+    case "krl":
+      return `knowledge ${name} {\n  namespace kide = "https://kide.dev/ontology/v1#";\n}\n`;
   }
 }

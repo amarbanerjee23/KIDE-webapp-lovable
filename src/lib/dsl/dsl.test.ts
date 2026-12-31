@@ -5,9 +5,12 @@ import {
   parseActivity,
   parseCapability,
   parseDml,
+  parseDsl,
+  parseKrl,
   parseMnc,
   parseOperation,
   type Diagnostic,
+  type KnowledgeModelNode,
 } from "./index";
 
 /**
@@ -48,10 +51,30 @@ has activities {
   }
 }
 `,
+  krl: `knowledge GoldenKrl {
+  namespace kide = "https://kide.dev/ontology/v1#";
+
+  fact kide:Camera kide:providesCapability iri "urn:kide:capability:Observe";
+
+  query FindObserve(capability: iri) {
+    match ?device kide:providesCapability ?capability;
+    select ?device;
+  }
+
+  template JavaBinding(name: string, resource: iri) for java
+    body "public final class \${name} { public static final String RESOURCE = \\"\${resource}\\"; }";
+
+  target ObserveBinding type java {
+    template JavaBinding;
+    output "generated/ObserveBinding.java";
+    bind name: string = string "ObserveBinding";
+    bind resource: iri = query FindObserve(iri "urn:kide:capability:Observe").device;
+  }
+}
+`,
 };
 
-const errors = (diagnostics: Diagnostic[]) =>
-  diagnostics.filter((d) => d.severity === "error");
+const errors = (diagnostics: Diagnostic[]) => diagnostics.filter((d) => d.severity === "error");
 
 describe("file kind detection", () => {
   it("maps each KIDE extension to its language", () => {
@@ -60,6 +83,7 @@ describe("file kind detection", () => {
     expect(dslKindForPath("Loading.cap")).toBe("cap");
     expect(dslKindForPath("MissionPlanning.activity")).toBe("activity");
     expect(dslKindForPath("Tools.op")).toBe("op");
+    expect(dslKindForPath("golden.krl")).toBe("krl");
     expect(dslKindForPath("notes.txt")).toBeNull();
   });
 });
@@ -113,6 +137,111 @@ describe("golden models parse without errors", () => {
       nextActivity: "ObserveStep",
     });
     expect(diagram?.activities[0]?.useControlCapabilities).toEqual(["Start", "Ready"]);
+  });
+
+  it("parses the golden KRL knowledge model with zero errors", () => {
+    const result = parseDsl("krl", GOLDEN.krl);
+    expect(errors(result.diagnostics)).toEqual([]);
+    const model = result.ast as KnowledgeModelNode;
+    expect(model.node).toBe("KnowledgeModel");
+    expect(model.name).toBe("GoldenKrl");
+    expect(model.declarations).toHaveLength(5);
+    expect(model.declarations[0]).toMatchObject({
+      node: "Namespace",
+      name: "kide",
+      uri: "https://kide.dev/ontology/v1#",
+    });
+    expect(model.declarations[1]).toMatchObject({
+      node: "Fact",
+      subject: "kide:Camera",
+      predicate: "kide:providesCapability",
+      object: { kind: "iri", iriValue: "urn:kide:capability:Observe" },
+    });
+    expect(model.declarations[2]).toMatchObject({
+      node: "Query",
+      name: "FindObserve",
+    });
+    expect(model.declarations[3]).toMatchObject({
+      node: "Template",
+      name: "JavaBinding",
+      targetType: "java",
+    });
+    expect(model.declarations[4]).toMatchObject({
+      node: "Target",
+      name: "ObserveBinding",
+      targetType: "java",
+      template: "JavaBinding",
+      outputPath: "generated/ObserveBinding.java",
+    });
+  });
+
+  it("parses KRL queries with where conditions and all value types", () => {
+    const result = parseKrl(`knowledge FullKrl {
+  namespace kide = "https://kide.dev/ontology/v1#";
+  fact kide:Sensor kide:rate integer -10;
+  fact kide:Sensor kide:gain decimal 2.50;
+  fact kide:Sensor kide:active boolean true;
+  fact kide:Sensor kide:label string "Main";
+
+  query FilterSensors() {
+    match ?s kide:rate ?r, ?s kide:gain ?g, ?s kide:active literal "true";
+    where ?r >= integer -10, ?r <= integer 100, ?g != decimal 0.0, ?r == integer -10;
+    select ?s, ?r;
+  }
+}`);
+    expect(errors(result.diagnostics)).toEqual([]);
+    const query = result.ast?.declarations.find((d) => d.node === "Query");
+    expect(query?.node).toBe("Query");
+    if (query?.node === "Query") {
+      expect(query.patterns).toHaveLength(3);
+      expect(query.conditions.map((c) => c.operator)).toEqual([">=", "<=", "!=", "=="]);
+      expect(query.selections.map((s) => s.name)).toEqual(["s", "r"]);
+    }
+  });
+
+  it("rejects the invalid golden KRL fixture with clear error codes", () => {
+    const result = parseKrl(`knowledge BrokenKrl {
+  namespace bad = "ftp://not-allowed";
+
+  template JsonBody(name: string) for json
+    body "{\\"name\\":\\"\${name}\\"}";
+
+  target Escape type java {
+    template JsonBody;
+    output "../Escape.java";
+    bind name: string = string "Escape";
+  }
+}`);
+    const codes = new Set(errors(result.diagnostics).map((d) => d.code));
+    expect(codes.has("krl.invalidNamespace")).toBe(true);
+    expect(codes.has("krl.templateTargetMismatch")).toBe(true);
+    expect(codes.has("krl.unsafeOutput")).toBe(true);
+  });
+
+  it("flags duplicate KRL declarations and unknown template/query references", () => {
+    const dup = parseKrl(`knowledge Dup {
+  namespace kide = "https://kide.dev/ontology/v1#";
+  namespace kide = "https://kide.dev/ontology/v2#";
+}`);
+    expect(dup.diagnostics.some((d) => d.code === "krl.duplicateDeclaration")).toBe(true);
+
+    const linked = linkWorkspace([
+      {
+        path: "broken.krl",
+        kind: "krl",
+        source: `knowledge MissingRefs {
+  namespace kide = "https://kide.dev/ontology/v1#";
+  target T type java {
+    template UnknownTemplate;
+    output "generated/T.java";
+    bind resource: iri = query UnknownQuery().x;
+  }
+}`,
+      },
+    ]);
+    const codes = linked.files[0]!.diagnostics.map((d) => d.code);
+    expect(codes).toContain("link.unknown-template");
+    expect(codes).toContain("link.unknown-query");
   });
 });
 
@@ -212,9 +341,9 @@ ControlNode N implements interface I {
   }
 }
 `);
-    expect(
-      result.diagnostics.some((d) => d.code === "mnc.contradictory-parameter-check"),
-    ).toBe(true);
+    expect(result.diagnostics.some((d) => d.code === "mnc.contradictory-parameter-check")).toBe(
+      true,
+    );
   });
 
   it("flags an unreachable activity", () => {

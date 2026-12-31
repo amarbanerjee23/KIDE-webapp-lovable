@@ -1,6 +1,7 @@
 import { parseActivity } from "./activity";
 import { parseCapability } from "./capability";
 import { parseDml } from "./dml";
+import { parseKrl } from "./krl";
 import { parseMnc } from "./mnc";
 import { parseOperation } from "./operation";
 import type {
@@ -9,6 +10,7 @@ import type {
   DataPackageNode,
   Diagnostic,
   DslKind,
+  KnowledgeModelNode,
   MncModelNode,
   OperationDescriptionsNode,
   ParseResult,
@@ -16,7 +18,7 @@ import type {
 } from "./ast";
 
 export * from "./ast";
-export { parseActivity, parseCapability, parseDml, parseMnc, parseOperation };
+export { parseActivity, parseCapability, parseDml, parseKrl, parseMnc, parseOperation };
 export { tokenize } from "./lexer";
 
 export const DSL_LANGUAGES: {
@@ -55,37 +57,187 @@ export const DSL_LANGUAGES: {
     label: "Activity workflow",
     description: "Ordered activities, conditions and failure continuations.",
   },
+  {
+    kind: "krl",
+    extension: ".krl",
+    label: "Knowledge representation",
+    description: "Typed knowledge facts, queries, templates and generation target bindings.",
+  },
 ];
 
 /** Keywords per language, used for editor highlighting and completion. */
 export const DSL_KEYWORDS: Record<DslKind, string[]> = {
-  dml: ["Package", "DataModel", "primitives", "composites", "int", "boolean", "float", "string", "object", "date", "true", "false"],
+  dml: [
+    "Package",
+    "DataModel",
+    "primitives",
+    "composites",
+    "int",
+    "boolean",
+    "float",
+    "string",
+    "object",
+    "date",
+    "true",
+    "false",
+  ],
   op: ["Operation", "execute", "return", "int", "boolean", "float", "string", "object", "date"],
   mncspec: [
-    "import", "Model", "InterfaceDescription", "ControlNode", "implements", "interface", "uses",
-    "port", "IPaddress", "commands", "events", "alarms", "responses", "dataPoints",
-    "operatingStates", "startStates", "endStates", "SubscribableItemList", "subscribedEvents",
-    "subscribedAlarms", "subscribedDataPoints", "async", "Publish", "level", "childNodes",
-    "CommandResponseBlock", "EventBlock", "AlarmBlock", "DataPointBlock", "Command", "Event",
-    "Alarm", "DataPoint", "Generate", "Response", "expectedResponse", "ResponseAggregation",
-    "received", "Responses", "parameterTranslations", "inputParameters", "translatedParameters",
-    "Action", "raise", "fire", "generate", "trigger", "execute", "transition", "states",
-    "currentState", "nextState", "entryAction", "exitAction", "any", "Validate", "onFail",
-    "onSuccess", "parameters", "operation", "Max", "Min", "Value", "Possible", "Values",
-    "and", "or", "expected",
+    "import",
+    "Model",
+    "InterfaceDescription",
+    "ControlNode",
+    "implements",
+    "interface",
+    "uses",
+    "port",
+    "IPaddress",
+    "commands",
+    "events",
+    "alarms",
+    "responses",
+    "dataPoints",
+    "operatingStates",
+    "startStates",
+    "endStates",
+    "SubscribableItemList",
+    "subscribedEvents",
+    "subscribedAlarms",
+    "subscribedDataPoints",
+    "async",
+    "Publish",
+    "level",
+    "childNodes",
+    "CommandResponseBlock",
+    "EventBlock",
+    "AlarmBlock",
+    "DataPointBlock",
+    "Command",
+    "Event",
+    "Alarm",
+    "DataPoint",
+    "Generate",
+    "Response",
+    "expectedResponse",
+    "ResponseAggregation",
+    "received",
+    "Responses",
+    "parameterTranslations",
+    "inputParameters",
+    "translatedParameters",
+    "Action",
+    "raise",
+    "fire",
+    "generate",
+    "trigger",
+    "execute",
+    "transition",
+    "states",
+    "currentState",
+    "nextState",
+    "entryAction",
+    "exitAction",
+    "any",
+    "Validate",
+    "onFail",
+    "onSuccess",
+    "parameters",
+    "operation",
+    "Max",
+    "Min",
+    "Value",
+    "Possible",
+    "Values",
+    "and",
+    "or",
+    "expected",
   ],
   cap: [
-    "Capability", "compatible", "component", "interface", "Init", "subscribe", "fire", "execute",
-    "Commands", "Operations", "alarms", "events", "data", "providesControlCapabilities",
-    "providesOutcomes", "fireable", "commands", "receivable", "raised", "subscribable",
-    "DataPoints", "responses", "dataPoints", "responses=>",
+    "Capability",
+    "compatible",
+    "component",
+    "interface",
+    "Init",
+    "subscribe",
+    "fire",
+    "execute",
+    "Commands",
+    "Operations",
+    "alarms",
+    "events",
+    "data",
+    "providesControlCapabilities",
+    "providesOutcomes",
+    "fireable",
+    "commands",
+    "receivable",
+    "raised",
+    "subscribable",
+    "DataPoints",
+    "responses",
+    "dataPoints",
+    "responses=>",
   ],
   activity: [
-    "ActivityDiagram", "uses", "Objects", "on", "context", "physical", "contexts", "produces",
-    "results", "has", "activities", "Activity", "description", "inputData", "requireCapability",
-    "requireOperation", "childActivityDiagram", "conditions", "nextActivity", "nextActivityDiagram",
-    "time", "interruptedBy", "interrupts", "from", "if", "outcome", "is", "final", "result",
-    "and", "or", "secs", "mins", "hrs", "days",
+    "ActivityDiagram",
+    "uses",
+    "Objects",
+    "on",
+    "context",
+    "physical",
+    "contexts",
+    "produces",
+    "results",
+    "has",
+    "activities",
+    "Activity",
+    "description",
+    "inputData",
+    "requireCapability",
+    "requireOperation",
+    "childActivityDiagram",
+    "conditions",
+    "nextActivity",
+    "nextActivityDiagram",
+    "time",
+    "interruptedBy",
+    "interrupts",
+    "from",
+    "if",
+    "outcome",
+    "is",
+    "final",
+    "result",
+    "and",
+    "or",
+    "secs",
+    "mins",
+    "hrs",
+    "days",
+  ],
+  krl: [
+    "knowledge",
+    "namespace",
+    "fact",
+    "query",
+    "match",
+    "where",
+    "select",
+    "template",
+    "for",
+    "body",
+    "target",
+    "type",
+    "output",
+    "bind",
+    "string",
+    "integer",
+    "decimal",
+    "boolean",
+    "iri",
+    "literal",
+    "true",
+    "false",
   ],
 };
 
@@ -96,6 +248,7 @@ export function dslKindForPath(path: string): DslKind | null {
   if (lower.endsWith(".mncspec")) return "mncspec";
   if (lower.endsWith(".cap")) return "cap";
   if (lower.endsWith(".activity")) return "activity";
+  if (lower.endsWith(".krl")) return "krl";
   return null;
 }
 
@@ -111,6 +264,8 @@ export function parseDsl(kind: DslKind, source: string): ParseResult {
       return parseCapability(source);
     case "activity":
       return parseActivity(source);
+    case "krl":
+      return parseKrl(source);
   }
 }
 
@@ -141,10 +296,28 @@ export interface Workspace {
 }
 
 const REF_KINDS: RefKind[] = [
-  "dataModel", "parameter", "command", "event", "alarm", "dataPoint", "response",
-  "operation", "capability", "activity", "activityDiagram", "interface", "controlNode",
-  "operatingState", "interfaceItem", "outcomeItem",
+  "dataModel",
+  "parameter",
+  "command",
+  "event",
+  "alarm",
+  "dataPoint",
+  "response",
+  "operation",
+  "capability",
+  "activity",
+  "activityDiagram",
+  "interface",
+  "controlNode",
+  "operatingState",
+  "interfaceItem",
+  "outcomeItem",
+  "namespace",
+  "query",
+  "template",
 ];
+
+const STRICT_REF_KINDS = new Set<RefKind>(["namespace", "query", "template"]);
 
 const REF_LABEL: Record<RefKind, string> = {
   dataModel: "data model",
@@ -163,6 +336,9 @@ const REF_LABEL: Record<RefKind, string> = {
   operatingState: "operating state",
   interfaceItem: "interface item",
   outcomeItem: "capability outcome",
+  namespace: "KRL namespace",
+  query: "KRL query",
+  template: "KRL template",
 };
 
 function emptySymbols(): Record<RefKind, Set<string>> {
@@ -233,7 +409,13 @@ export function linkWorkspace(files: WorkspaceFile[]): Workspace {
         for (const state of iface.operatingStates?.operatingStates ?? []) {
           symbols.operatingState.add(state.name);
         }
-        for (const list of [iface.commands, iface.events, iface.alarms, iface.responses, iface.dataPoints]) {
+        for (const list of [
+          iface.commands,
+          iface.events,
+          iface.alarms,
+          iface.responses,
+          iface.dataPoints,
+        ]) {
           for (const item of list) {
             for (const parameter of item.parameters) symbols.parameter.add(parameter.name);
           }
@@ -250,6 +432,19 @@ export function linkWorkspace(files: WorkspaceFile[]): Workspace {
         for (const activity of diagram.activities) symbols.activity.add(activity.name);
         for (const result of diagram.results) symbols.parameter.add(result.name);
       }
+    } else if (ast.node === "KnowledgeModel") {
+      const model = ast as KnowledgeModelNode;
+      for (const declaration of model.declarations) {
+        if (declaration.node === "Namespace") {
+          symbols.namespace.add(declaration.name);
+        } else if (declaration.node === "Query") {
+          symbols.query.add(declaration.name);
+          symbols.query.add(`${model.name}:${declaration.name}`);
+        } else if (declaration.node === "Template") {
+          symbols.template.add(declaration.name);
+          symbols.template.add(`${model.name}:${declaration.name}`);
+        }
+      }
     }
   }
 
@@ -257,8 +452,8 @@ export function linkWorkspace(files: WorkspaceFile[]): Workspace {
     file.diagnostics = [...file.result.diagnostics];
     for (const reference of file.result.references) {
       const table = symbols[reference.kind];
-      if (table.size === 0) continue; // nothing of this category modelled yet
-      const simple = reference.name.split(".").pop() ?? reference.name;
+      if (table.size === 0 && !STRICT_REF_KINDS.has(reference.kind)) continue; // nothing of this category modelled yet
+      const simple = reference.name.split(/[.:]/).pop() ?? reference.name;
       if (table.has(reference.name) || table.has(simple)) continue;
       file.diagnostics.push({
         severity: "error",
