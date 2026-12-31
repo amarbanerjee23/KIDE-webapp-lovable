@@ -1,4 +1,4 @@
-import { BaseParser, ParseError } from "./parser-base";
+import { BaseParser, ParseError, runParser } from "./parser-base";
 import type { OperationDescriptionsNode, OperationNode, ParseResult } from "./ast";
 
 /**
@@ -93,29 +93,5 @@ class OperationParser extends BaseParser {
 }
 
 export function parseOperation(source: string): ParseResult<OperationDescriptionsNode> {
-  const parser = new OperationParser(source);
-  let ast: OperationDescriptionsNode | null = null;
-  try {
-    ast = parser.parse();
-  } catch (error) {
-    if (error instanceof ParseError) {
-      parser.diagnostics.push({
-        severity: "error",
-        message: error.message,
-        code: error.code,
-        line: error.token.line,
-        column: error.token.column,
-        offset: error.token.offset,
-        length: Math.max(error.token.length, 1),
-      });
-    } else {
-      throw error;
-    }
-  }
-  return {
-    kind: "op",
-    ast,
-    diagnostics: parser.diagnostics,
-    references: parser.references,
-  };
+  return runParser("op", new OperationParser(source));
 }

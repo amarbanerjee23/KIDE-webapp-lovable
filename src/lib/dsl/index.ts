@@ -146,7 +146,7 @@ const REF_KINDS: RefKind[] = [
   "operatingState", "interfaceItem", "outcomeItem",
 ];
 
-const REF_LABEL: Record<RefKind, string> = {
+export const REF_LABEL: Record<RefKind, string> = {
   dataModel: "data model",
   parameter: "parameter",
   command: "command",

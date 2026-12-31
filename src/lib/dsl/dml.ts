@@ -1,4 +1,4 @@
-import { BaseParser, ParseError } from "./parser-base";
+import { BaseParser, ParseError, runParser } from "./parser-base";
 import type {
   DataModelNode,
   DataPackageNode,
@@ -138,29 +138,5 @@ class DmlParser extends BaseParser {
 }
 
 export function parseDml(source: string): ParseResult<DataPackageNode> {
-  const parser = new DmlParser(source);
-  let ast: DataPackageNode | null = null;
-  try {
-    ast = parser.parse();
-  } catch (error) {
-    if (error instanceof ParseError) {
-      parser.diagnostics.push({
-        severity: "error",
-        message: error.message,
-        code: error.code,
-        line: error.token.line,
-        column: error.token.column,
-        offset: error.token.offset,
-        length: Math.max(error.token.length, 1),
-      });
-    } else {
-      throw error;
-    }
-  }
-  return {
-    kind: "dml",
-    ast,
-    diagnostics: parser.diagnostics,
-    references: parser.references,
-  };
+  return runParser("dml", new DmlParser(source));
 }
