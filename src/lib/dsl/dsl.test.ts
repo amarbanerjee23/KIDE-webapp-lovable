@@ -5,10 +5,13 @@ import {
   parseActivity,
   parseCapability,
   parseDml,
+  parseDsl,
+  parseKrl,
   parseMnc,
   parseOperation,
   type Diagnostic,
 } from "./index";
+import { MONACO_LANGUAGE_ID } from "./monaco-languages";
 
 /**
  * Conformance corpus taken verbatim from the KIDE repository
@@ -48,6 +51,27 @@ has activities {
   }
 }
 `,
+  krl: `knowledge GoldenKrl {
+  namespace kide = "https://kide.dev/ontology/v1#";
+
+  fact kide:Camera kide:providesCapability iri "urn:kide:capability:Observe";
+
+  query FindObserve(capability: iri) {
+    match ?device kide:providesCapability ?capability;
+    select ?device;
+  }
+
+  template JavaBinding(name: string, resource: iri) for java
+    body "public final class \${name} { public static final String RESOURCE = \\"\${resource}\\"; }";
+
+  target ObserveBinding type java {
+    template JavaBinding;
+    output "generated/ObserveBinding.java";
+    bind name: string = string "ObserveBinding";
+    bind resource: iri = query FindObserve(iri "urn:kide:capability:Observe").device;
+  }
+}
+`,
 };
 
 const errors = (diagnostics: Diagnostic[]) =>
@@ -60,7 +84,10 @@ describe("file kind detection", () => {
     expect(dslKindForPath("Loading.cap")).toBe("cap");
     expect(dslKindForPath("MissionPlanning.activity")).toBe("activity");
     expect(dslKindForPath("Tools.op")).toBe("op");
+    expect(dslKindForPath("golden.krl")).toBe("krl");
+    expect(dslKindForPath("RULES.KRL")).toBe("krl");
     expect(dslKindForPath("notes.txt")).toBeNull();
+    expect(MONACO_LANGUAGE_ID.krl).toBe("kide-krl");
   });
 });
 
@@ -114,16 +141,59 @@ describe("golden models parse without errors", () => {
     });
     expect(diagram?.activities[0]?.useControlCapabilities).toEqual(["Start", "Ready"]);
   });
+
+  it("parses the golden KRL model with zero diagnostics", () => {
+    const result = parseDsl("krl", GOLDEN.krl);
+    expect(errors(result.diagnostics)).toEqual([]);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.ast?.node).toBe("KnowledgeModel");
+    if (result.ast?.node !== "KnowledgeModel") return;
+    expect(result.ast.name).toBe("GoldenKrl");
+    expect(result.ast.namespaces).toHaveLength(1);
+    expect(result.ast.facts).toHaveLength(1);
+    expect(result.ast.queries).toHaveLength(1);
+    expect(result.ast.templates).toHaveLength(1);
+    expect(result.ast.targets).toHaveLength(1);
+    expect(result.ast.targets[0]).toMatchObject({
+      name: "ObserveBinding",
+      targetType: "java",
+      template: "JavaBinding",
+      outputPath: "generated/ObserveBinding.java",
+    });
+    expect(result.ast.targets[0]?.bindings).toHaveLength(2);
+  });
+
+  it("parses KRL queries with where conditions and all value types", () => {
+    const result = parseKrl(`knowledge RichKrl {
+  namespace kide = "urn:kide:test";
+  fact kide:Motor kide:maxSpeed integer 120;
+  fact kide:Motor kide:gain decimal -1.5;
+  fact kide:Motor kide:enabled boolean true;
+  fact kide:Motor kide:label string "Primary";
+
+  query FilterMotors(minSpeed: integer) {
+    match ?motor kide:maxSpeed ?speed, ?motor kide:enabled literal "true";
+    where ?speed >= integer 10, ?speed != integer 0, ?speed < decimal 500.5;
+    select ?motor, ?speed;
+  }
+}
+`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.ast?.facts).toHaveLength(4);
+    expect(result.ast?.queries[0]?.conditions).toHaveLength(3);
+    expect(result.ast?.queries[0]?.conditions.map((c) => c.operator)).toEqual([">=", "!=", "<"]);
+  });
 });
 
 describe("workspace linking", () => {
-  it("resolves references across all five golden models", () => {
+  it("resolves references across all six golden models", () => {
     const workspace = linkWorkspace([
       { path: "golden.dml", kind: "dml", source: GOLDEN.dml },
       { path: "golden.op", kind: "op", source: GOLDEN.op },
       { path: "golden.mncspec", kind: "mncspec", source: GOLDEN.mncspec },
       { path: "golden.cap", kind: "cap", source: GOLDEN.cap },
       { path: "golden.activity", kind: "activity", source: GOLDEN.activity },
+      { path: "golden.krl", kind: "krl", source: GOLDEN.krl },
     ]);
     expect(workspace.errorCount).toBe(0);
   });
@@ -172,6 +242,70 @@ describe("invalid models are rejected", () => {
     expect(errors(parseMnc("!!!").diagnostics).length).toBeGreaterThan(0);
     expect(errors(parseCapability("!!!").diagnostics).length).toBeGreaterThan(0);
     expect(errors(parseActivity("!!!").diagnostics).length).toBeGreaterThan(0);
+    expect(errors(parseKrl("!!!").diagnostics).length).toBeGreaterThan(0);
+  });
+
+  it("catches KRL missing semicolons, unknown templates, unknown queries, and duplicates", () => {
+    const missingSemi = parseDsl(
+      "krl",
+      `knowledge MissingSemi {
+  namespace kide = "https://kide.dev/ontology/v1#"
+}
+`,
+    );
+    expect(errors(missingSemi.diagnostics).length).toBeGreaterThan(0);
+
+    const unresolved = parseDsl(
+      "krl",
+      `knowledge BrokenRefs {
+  namespace kide = "https://kide.dev/ontology/v1#";
+  namespace kide = "https://kide.dev/ontology/v2#";
+
+  query Find(x: string, x: integer) {
+    match ?a kide:p ?x;
+    select ?a;
+  }
+
+  template T(p: string, p: string) for java body "class A {}";
+
+  target Out type java {
+    template MissingTemplate;
+    output "generated/Out.java";
+    bind a: string = string "one";
+    bind a: string = query MissingQuery().result;
+  }
+}
+`,
+    );
+    const codes = unresolved.diagnostics.map((d) => d.code);
+    expect(codes).toContain("krl.duplicate-namespace");
+    expect(codes).toContain("krl.duplicate-parameter");
+    expect(codes).toContain("krl.unknown-template");
+    expect(codes).toContain("krl.duplicate-binding");
+    expect(codes).toContain("krl.unknown-query");
+  });
+
+  it("rejects the golden invalid KRL fixture (invalid namespace, unsafe output, target mismatch)", () => {
+    const invalidGolden = parseDsl(
+      "krl",
+      `knowledge BrokenKrl {
+  namespace bad = "ftp://not-allowed";
+
+  template JsonBody(name: string) for json
+    body "{\\"name\\":\\"\${name}\\"}";
+
+  target Escape type java {
+    template JsonBody;
+    output "../Escape.java";
+    bind name: string = string "Escape";
+  }
+}
+`,
+    );
+    const codes = invalidGolden.diagnostics.map((d) => d.code);
+    expect(codes).toContain("krl.invalid-namespace");
+    expect(codes).toContain("krl.unsafe-output");
+    expect(codes).toContain("krl.template-target-mismatch");
   });
 
   it("rejects an activity that never states what performs it", () => {

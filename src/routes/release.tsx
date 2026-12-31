@@ -7,7 +7,13 @@ import { EngineeringBackButton } from "@/components/kide/EngineeringBackButton";
 import { EngineeringWorkspaceGuard } from "@/components/kide/EngineeringWorkspaceGuard";
 import { buildAssurance } from "@/lib/kide/assurance";
 import { buildRelease, isValidReleaseVersion } from "@/lib/kide/release";
-import { CODEGEN_TARGETS, generateCode, targetLabel, type CodegenTarget } from "@/lib/kide/codegen";
+import {
+  CODEGEN_TARGETS,
+  generateCode,
+  summarizeKrlTargets,
+  targetLabel,
+  type CodegenTarget,
+} from "@/lib/kide/codegen";
 import { synthesize } from "@/lib/kide/synthesis";
 import { linkFrom, useWorkspaceSources } from "@/lib/kide/workspace-store";
 import { approvalIsCurrentForSynthesisContext, useApprovalState } from "@/lib/kide/approval-store";
@@ -139,6 +145,7 @@ function ReleaseCentre() {
       assurance.candidate ? generateCode(workspace, assurance.candidate, codegenTarget) : null,
     [workspace, assurance.candidate, codegenTarget],
   );
+  const krlNotice = useMemo(() => summarizeKrlTargets(workspace), [workspace]);
 
   const bundle = useMemo(
     () =>
@@ -380,6 +387,13 @@ function ReleaseCentre() {
                     ))}
                   </ul>
                 )}
+                {codegenBundle.validation.warnings.length > 0 && (
+                  <ul className="mt-3 space-y-1 rounded-md border border-warning/40 bg-warning/10 p-3 text-[11px] text-warning">
+                    {codegenBundle.validation.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                )}
                 <div className="mt-3 grid gap-2 md:grid-cols-2">
                   {codegenBundle.artifacts.map((entry) => (
                     <div
@@ -403,6 +417,35 @@ function ReleaseCentre() {
               <p className="mt-3 text-xs text-muted-foreground">
                 Select and approve a synthesis candidate before generating deployment code.
               </p>
+            )}
+            {krlNotice && (
+              <div
+                role="status"
+                className="mt-4 rounded-md border border-border bg-background p-3 text-xs"
+              >
+                <p className="font-semibold">
+                  KRL targets (read-only in browser · {krlNotice.targets.length} target
+                  {krlNotice.targets.length === 1 ? "" : "s"})
+                </p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{krlNotice.message}</p>
+                <div className="mt-2 grid gap-2 md:grid-cols-2">
+                  {krlNotice.targets.map((entry) => (
+                    <div
+                      key={`${entry.file}:${entry.targetName}`}
+                      className="rounded border border-border/70 bg-card p-2 text-[11px]"
+                    >
+                      <p className="font-mono font-medium">
+                        {entry.targetName}{" "}
+                        <span className="text-muted-foreground">({entry.targetType})</span>
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-muted-foreground">
+                        Template {entry.template} · Output {entry.outputPath} · {entry.bindingCount}{" "}
+                        binding{entry.bindingCount === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
           </section>
 

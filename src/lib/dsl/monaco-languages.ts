@@ -22,6 +22,7 @@ export const MONACO_LANGUAGE_ID: Record<DslKind, string> = {
   mncspec: "kide-mnc",
   cap: "kide-cap",
   activity: "kide-activity",
+  krl: "kide-krl",
 };
 
 /** Names declared across the open workspace, by category. */
@@ -65,6 +66,7 @@ const RELEVANT_SYMBOLS: Record<DslKind, RefKind[]> = {
     "command",
     "event",
   ],
+  krl: ["krlNamespace", "krlQuery", "krlTemplate", "krlTarget"],
 };
 
 const SYMBOL_LABEL: Record<RefKind, string> = {
@@ -84,6 +86,10 @@ const SYMBOL_LABEL: Record<RefKind, string> = {
   operatingState: "operating state",
   interfaceItem: "interface item",
   outcomeItem: "capability outcome",
+  krlNamespace: "KRL namespace",
+  krlQuery: "KRL query",
+  krlTemplate: "KRL template",
+  krlTarget: "KRL target",
 };
 
 /** Plain-language documentation shown on hover and beside completions. */
@@ -136,6 +142,19 @@ const KEYWORD_DOCS: Record<string, string> = {
   interrupts: "The activity this one is allowed to interrupt.",
   time: "How long this step is expected to take.",
   final: "Ends the workflow and produces the named result.",
+  knowledge: "Root KRL knowledge model grouping namespaces, facts, queries, templates and targets.",
+  namespace: "Binds a short prefix to an http, https or urn ontology namespace URI.",
+  fact: "Asserts a typed subject-predicate-object triple in the knowledge model.",
+  query: "Declares a parameterized graph query with match, optional where, and select clauses.",
+  match: "Triple patterns matched against declared knowledge facts.",
+  where: "Filter conditions applied to matched query variables.",
+  select: "Variables returned by a KRL query.",
+  template: "Declares a parameterized code-generation template for a target language.",
+  body: "Template text body rendered by KIDE desktop or CLI during generation.",
+  target:
+    "Binds a template, output path and query/literal values for KIDE desktop or CLI generation.",
+  output: "Portable relative output path for the generated target artifact.",
+  bind: "Binds a typed template parameter to a literal value or query result.",
 };
 
 const SNIPPETS: Record<DslKind, { label: string; detail: string; body: string }[]> = {
@@ -193,6 +212,28 @@ const SNIPPETS: Record<DslKind, { label: string; detail: string; body: string }[
       label: "conditions",
       detail: "Outcome branch",
       body: "conditions {\n  from ${1:Step} if outcome is ${2:Outcome} => nextActivity : ${3:NextStep}\n}",
+    },
+  ],
+  krl: [
+    {
+      label: "knowledge",
+      detail: "New KRL knowledge model",
+      body: 'knowledge ${1:ModelName} {\n  namespace kide = "https://kide.dev/ontology/v1#";\n}',
+    },
+    {
+      label: "query",
+      detail: "New KRL query",
+      body: "query ${1:FindItems}(${2:param}: iri) {\n  match ?item kide:${3:predicate} ?${2:param};\n  select ?item;\n}",
+    },
+    {
+      label: "template",
+      detail: "New KRL template",
+      body: 'template ${1:BindingTemplate}(name: string) for ${2:java}\n  body "${3:class ${name} {}}";',
+    },
+    {
+      label: "target",
+      detail: "New KRL generation target",
+      body: 'target ${1:GeneratedTarget} type ${2:java} {\n  template ${3:BindingTemplate};\n  output "generated/${1:GeneratedTarget}.java";\n  bind name: string = string "${1:GeneratedTarget}";\n}',
     },
   ],
 };

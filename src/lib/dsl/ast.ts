@@ -1,6 +1,6 @@
 /** Shared AST and diagnostic types for the KIDE DSL family. */
 
-export type DslKind = "dml" | "op" | "mncspec" | "cap" | "activity";
+export type DslKind = "dml" | "op" | "mncspec" | "cap" | "activity" | "krl";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -39,7 +39,11 @@ export type RefKind =
   | "controlNode"
   | "operatingState"
   | "interfaceItem"
-  | "outcomeItem";
+  | "outcomeItem"
+  | "krlNamespace"
+  | "krlQuery"
+  | "krlTemplate"
+  | "krlTarget";
 
 export interface Reference extends SourceRange {
   kind: RefKind;
@@ -54,13 +58,7 @@ export interface Named extends SourceRange {
 /* Data model (Dml.xtext)                                              */
 /* ------------------------------------------------------------------ */
 
-export type PrimitiveValueType =
-  | "int"
-  | "boolean"
-  | "float"
-  | "string"
-  | "object"
-  | "date";
+export type PrimitiveValueType = "int" | "boolean" | "float" | "string" | "object" | "date";
 
 export const PRIMITIVE_VALUE_TYPES: PrimitiveValueType[] = [
   "int",
@@ -396,6 +394,120 @@ export interface ActivityFileNode {
 }
 
 /* ------------------------------------------------------------------ */
+/* Knowledge Representation Language (Krl.xtext)                       */
+/* ------------------------------------------------------------------ */
+
+export type KrlValueType = "string" | "integer" | "decimal" | "boolean" | "iri";
+
+export const KRL_VALUE_TYPES: KrlValueType[] = ["string", "integer", "decimal", "boolean", "iri"];
+
+export type KrlComparisonOperator = "==" | "!=" | "<" | "<=" | ">" | ">=";
+
+export type KrlValue =
+  | { kind: "string"; value: string }
+  | { kind: "integer"; value: number }
+  | { kind: "decimal"; value: number }
+  | { kind: "boolean"; value: boolean }
+  | { kind: "iri"; value: string };
+
+export type KrlTerm =
+  | ({ kind: "variable"; variable: string } & SourceRange)
+  | ({ kind: "iri"; iri: string } & SourceRange)
+  | ({ kind: "literal"; literal: string } & SourceRange)
+  | ({ kind: "name"; name: string } & SourceRange);
+
+export interface KrlVariableRefNode extends Named {
+  node: "KrlVariableRef";
+}
+
+export interface KrlPatternNode {
+  node: "KrlPattern";
+  subject: KrlTerm;
+  predicate: KrlTerm;
+  object: KrlTerm;
+}
+
+export interface KrlConditionNode {
+  node: "KrlCondition";
+  left: KrlVariableRefNode;
+  operator: KrlComparisonOperator;
+  right: KrlValue;
+}
+
+export interface KrlParameterNode extends Named {
+  node: "KrlParameter";
+  type: KrlValueType;
+}
+
+export interface KrlQueryValueNode {
+  node: "KrlQueryValue";
+  query: string;
+  queryRange: SourceRange;
+  arguments: KrlValue[];
+  variable: string;
+  variableRange: SourceRange;
+}
+
+export interface KrlBindingNode extends Named {
+  node: "KrlBinding";
+  type: KrlValueType;
+  literal?: KrlValue | undefined;
+  query?: KrlQueryValueNode | undefined;
+}
+
+export interface KrlNamespaceNode extends Named {
+  node: "KrlNamespace";
+  uri: string;
+  uriRange: SourceRange;
+}
+
+export interface KrlFactNode extends SourceRange {
+  node: "KrlFact";
+  subject: string;
+  predicate: string;
+  object: KrlValue;
+}
+
+export interface KrlQueryNode extends Named {
+  node: "KrlQuery";
+  parameters: KrlParameterNode[];
+  patterns: KrlPatternNode[];
+  conditions: KrlConditionNode[];
+  selections: KrlVariableRefNode[];
+}
+
+export interface KrlTemplateNode extends Named {
+  node: "KrlTemplate";
+  parameters: KrlParameterNode[];
+  targetType: string;
+  body: string;
+}
+
+export interface KrlTargetNode extends Named {
+  node: "KrlTarget";
+  targetType: string;
+  targetTypeRange: SourceRange;
+  template: string;
+  templateRange: SourceRange;
+  outputPath: string;
+  outputPathRange: SourceRange;
+  bindings: KrlBindingNode[];
+}
+
+export type KrlDeclarationNode =
+  KrlNamespaceNode | KrlFactNode | KrlQueryNode | KrlTemplateNode | KrlTargetNode;
+
+export interface KnowledgeModelNode extends Named {
+  node: "KnowledgeModel";
+  declarations: KrlDeclarationNode[];
+  namespaces: KrlNamespaceNode[];
+  facts: KrlFactNode[];
+  queries: KrlQueryNode[];
+  templates: KrlTemplateNode[];
+  targets: KrlTargetNode[];
+}
+
+/* ------------------------------------------------------------------ */
 /* Parse results                                                       */
 /* ------------------------------------------------------------------ */
 
@@ -404,7 +516,8 @@ export type DslRoot =
   | OperationDescriptionsNode
   | MncModelNode
   | CapabilityFileNode
-  | ActivityFileNode;
+  | ActivityFileNode
+  | KnowledgeModelNode;
 
 export interface ParseResult<T extends DslRoot = DslRoot> {
   kind: DslKind;

@@ -109,6 +109,8 @@ describe("project working-copy storage contract", () => {
     const sources = {
       "controls/Main.mncspec": "Model Main",
       "custom/PLANT.DML": "DataModel Plant {}",
+      "knowledge/golden.krl":
+        'knowledge GoldenKrl {\n  namespace kide = "https://kide.dev/v1#";\n}\n',
     };
     expect(validateWorkingCopySources(sources)).toEqual(sources);
     expect(coerceStoredSources(sources)).toEqual(sources);

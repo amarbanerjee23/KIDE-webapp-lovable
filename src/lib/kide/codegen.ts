@@ -49,6 +49,64 @@ export interface CodegenValidation {
   warnings: string[];
 }
 
+export interface KrlTargetSummary {
+  file: string;
+  modelName: string;
+  targetName: string;
+  targetType: string;
+  template: string;
+  outputPath: string;
+  bindingCount: number;
+}
+
+export interface KrlCodegenNotice {
+  targets: KrlTargetSummary[];
+  queryCount: number;
+  templateCount: number;
+  message: string;
+}
+
+/**
+ * Inspects declared `.krl` targets across the workspace and produces a
+ * read-only notice when KRL generation targets are present. KRL query
+ * evaluation and template rendering run in KIDE desktop or CLI after export.
+ */
+export function summarizeKrlTargets(workspace: Workspace): KrlCodegenNotice | null {
+  const targets: KrlTargetSummary[] = [];
+  let queryCount = 0;
+  let templateCount = 0;
+
+  for (const file of [...workspace.files].sort((a, b) => a.path.localeCompare(b.path))) {
+    if (file.result.ast?.node !== "KnowledgeModel") continue;
+    const model = file.result.ast;
+    queryCount += model.queries.length;
+    templateCount += model.templates.length;
+    for (const target of model.targets) {
+      targets.push({
+        file: file.path,
+        modelName: model.name,
+        targetName: target.name,
+        targetType: target.targetType,
+        template: target.template,
+        outputPath: target.outputPath,
+        bindingCount: target.bindings.length,
+      });
+    }
+  }
+
+  if (targets.length === 0) return null;
+
+  const targetNames = targets
+    .map((entry) => `${entry.targetName} (${entry.outputPath})`)
+    .join(", ");
+  return {
+    targets,
+    queryCount,
+    templateCount,
+    message: `KRL code generation is read-only in the browser (${targets.length} declared target${targets.length === 1 ? "" : "s"}: ${targetNames}). Export the model set and run KIDE desktop or CLI to execute KRL queries and render templates.`,
+  };
+}
+
 export interface CodegenBundle {
   target: CodegenTarget;
   label: string;
@@ -191,6 +249,10 @@ export function buildSemanticCodegenModel(
 
   if (nodes.length === 0) {
     errors.push("No generated control nodes are available for code generation.");
+  }
+  const krlNotice = summarizeKrlTargets(workspace);
+  if (krlNotice) {
+    warnings.push(krlNotice.message);
   }
   if (errors.length > 0) return { model: null, validation: { ready: false, errors, warnings } };
 

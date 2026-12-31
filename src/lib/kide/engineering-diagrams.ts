@@ -211,6 +211,18 @@ export function graphForFile(file: LinkedFile): Graph {
       for (const data of diagram.contextDataModel) refer(root, `Data context: ${data}`, "context");
       for (const result of diagram.results) refer(root, `Result: ${parameterLabel(result)}`, "produces");
     }
+  } else if (ast.node === "KnowledgeModel") {
+    const root = add(`Knowledge: ${ast.name}`, "root", 0);
+    for (const query of ast.queries) {
+      edge(root, add(`Query: ${query.name}`, "operation", 1), "declares");
+    }
+    for (const template of ast.templates) {
+      edge(root, add(`Template: ${template.name} (${template.targetType})`, "data", 1), "declares");
+    }
+    for (const target of ast.targets) {
+      const targetNode = add(`Target: ${target.name} (${target.targetType})`, "capability", 2, target.outputPath);
+      edge(root, targetNode, "targets");
+    }
   }
   if (value.nodes.length === 0) throw new Error(`No declared diagram elements in ${file.path}.`);
   return value;

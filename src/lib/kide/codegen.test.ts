@@ -8,6 +8,7 @@ import {
   buildSemanticCodegenModel,
   CODEGEN_TARGETS,
   generateCode,
+  summarizeKrlTargets,
   type CodegenTarget,
 } from "./codegen";
 
@@ -202,5 +203,49 @@ describe("semantic multi-target code generation", () => {
 
     expect(release.releasable).toBe(false);
     expect(release.blockedBy).toContain("Generated deployment code");
+  });
+
+  it("surfaces a clear read-only notice when KRL targets are present", () => {
+    const example = EXAMPLE_WORKSPACES[0]!;
+    const krlSource = `knowledge GoldenKrl {
+  namespace kide = "https://kide.dev/ontology/v1#";
+  fact kide:Camera kide:providesCapability iri "urn:kide:capability:Observe";
+  query FindObserve(capability: iri) {
+    match ?device kide:providesCapability ?capability;
+    select ?device;
+  }
+  template JavaBinding(name: string, resource: iri) for java
+    body "class \${name} {}";
+  target ObserveBinding type java {
+    template JavaBinding;
+    output "generated/ObserveBinding.java";
+    bind name: string = string "ObserveBinding";
+    bind resource: iri = query FindObserve(iri "urn:kide:capability:Observe").device;
+  }
+}
+`;
+    const workspace = linkWorkspace([
+      ...example.files.map((file) => ({ ...file })),
+      { path: "golden.krl", kind: "krl", source: krlSource },
+    ]);
+    const notice = summarizeKrlTargets(workspace);
+    expect(notice).not.toBeNull();
+    expect(notice?.targets).toEqual([
+      {
+        file: "golden.krl",
+        modelName: "GoldenKrl",
+        targetName: "ObserveBinding",
+        targetType: "java",
+        template: "JavaBinding",
+        outputPath: "generated/ObserveBinding.java",
+        bindingCount: 2,
+      },
+    ]);
+    expect(notice?.message).toContain("KIDE desktop or CLI");
+
+    const candidate = synthesize(workspace).candidates[0]!;
+    const bundle = generateCode(workspace, candidate, "ros2-python");
+    expect(bundle.validation.ready).toBe(true);
+    expect(bundle.validation.warnings).toContain(notice?.message);
   });
 });

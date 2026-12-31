@@ -396,6 +396,19 @@ function ModelLanguages() {
               {language?.label} · <span className="font-mono">{activePath}</span>
             </p>
             <p className="text-[11px] text-muted-foreground">{language?.description}</p>
+            {activeFile?.result.ast?.node === "KnowledgeModel" && (
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {activeFile.result.ast.queries.length} quer
+                {activeFile.result.ast.queries.length === 1 ? "y" : "ies"} ·{" "}
+                {activeFile.result.ast.templates.length} template
+                {activeFile.result.ast.templates.length === 1 ? "" : "s"} ·{" "}
+                {activeFile.result.ast.targets.length} target
+                {activeFile.result.ast.targets.length === 1 ? "" : "s"}
+                {activeFile.result.ast.targets.length > 0
+                  ? ` (${activeFile.result.ast.targets.map((target) => target.name).join(", ")}) — KRL query and template execution runs in KIDE desktop or CLI after exporting the model set.`
+                  : " — KRL query and template execution runs in KIDE desktop or CLI after export."}
+              </p>
+            )}
           </div>
 
           <div className="min-h-0 flex-1">

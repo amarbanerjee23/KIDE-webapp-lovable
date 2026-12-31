@@ -61,6 +61,7 @@ describe("browser workspace file lifecycle", () => {
     expect(starterSourceForKind("activity", "mission.activity")).toContain(
       "ActivityDiagram Mission",
     );
+    expect(starterSourceForKind("krl", "rules.krl")).toContain("knowledge Rules");
   });
 
   it.each([
@@ -69,6 +70,7 @@ describe("browser workspace file lifecycle", () => {
     ["mncspec", "plant.mncspec"],
     ["cap", "navigate.cap"],
     ["activity", "mission.activity"],
+    ["krl", "rules.krl"],
   ] as Array<[DslKind, string]>)("generates a parseable %s starter", (kind, path) => {
     const result = parseDsl(kind, starterSourceForKind(kind, path));
     expect(result.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
