@@ -14,6 +14,7 @@ import type { AssuranceReport } from "./assurance";
 import { sha256 } from "./sha256";
 import type { GraphSynthesisInputEvidence } from "./graph-synthesis-promotion";
 import type { CodegenBundle } from "./codegen";
+import { isSafeRelativeOutputPath } from "./codegen";
 
 export interface ReleaseArtifact {
   path: string;
@@ -131,6 +132,9 @@ export function buildRelease(
 
   for (const bundle of evidenceContext?.codegenBundles ?? []) {
     for (const generated of bundle.artifacts) {
+      if (!isSafeRelativeOutputPath(generated.path)) {
+        throw new Error(`Unsafe generated deployment path '${generated.path}'.`);
+      }
       artifacts.push(artifact(`deploy/${generated.path}`, "code", generated.content));
     }
     artifacts.push(
@@ -139,6 +143,7 @@ export function buildRelease(
         "evidence",
         canonical({
           target: bundle.target,
+          targetVersion: bundle.targetVersion,
           label: bundle.label,
           generator: bundle.generator,
           modelFingerprint: bundle.modelFingerprint,
@@ -191,6 +196,7 @@ export function buildRelease(
     tracedPercent: assurance.tracedPercent,
     codegen: (evidenceContext?.codegenBundles ?? []).map((bundle) => ({
       target: bundle.target,
+      targetVersion: bundle.targetVersion,
       generator: bundle.generator,
       modelFingerprint: bundle.modelFingerprint,
       bundleFingerprint: bundle.bundleFingerprint,

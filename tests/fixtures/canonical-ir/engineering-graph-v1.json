@@ -1,0 +1,220 @@
+{
+  "format": "kide.engineering-graph/1",
+  "title": "Ecre.mncspec",
+  "subtitle": "KIDE MNCSPEC · model-derived engineering diagram",
+  "nodes": [
+    {
+      "id": "n0",
+      "label": "Interface: Vehicle",
+      "kind": "device",
+      "lane": 1,
+      "description": ""
+    },
+    {
+      "id": "n1",
+      "label": "Control node: FleetController",
+      "kind": "root",
+      "lane": 0,
+      "description": ""
+    },
+    {
+      "id": "n2",
+      "label": "Handles command: MoveTo",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n3",
+      "label": "state: Idle → Moving",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n4",
+      "label": "alarm: BatteryLow",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n5",
+      "label": "command: Stop",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n6",
+      "label": "command: Start",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n7",
+      "label": "command: MoveTo",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n8",
+      "label": "command: Stop",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n9",
+      "label": "event: Ready",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n10",
+      "label": "event: WaypointReached",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n11",
+      "label": "alarm: BatteryLow",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n12",
+      "label": "response: MoveAccepted",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n13",
+      "label": "response: MoveRejected",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n14",
+      "label": "data point: batteryPercent",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n15",
+      "label": "State: Idle",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n16",
+      "label": "State: Moving",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    },
+    {
+      "id": "n17",
+      "label": "State: Charging",
+      "kind": "signal",
+      "lane": 2,
+      "description": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "n1",
+      "to": "n0",
+      "label": "implements"
+    },
+    {
+      "from": "n1",
+      "to": "n2",
+      "label": "command handler"
+    },
+    {
+      "from": "n1",
+      "to": "n3",
+      "label": "action"
+    },
+    {
+      "from": "n1",
+      "to": "n4",
+      "label": "handles"
+    },
+    {
+      "from": "n1",
+      "to": "n5",
+      "label": "action"
+    },
+    {
+      "from": "n0",
+      "to": "n6",
+      "label": "command"
+    },
+    {
+      "from": "n0",
+      "to": "n7",
+      "label": "command"
+    },
+    {
+      "from": "n0",
+      "to": "n8",
+      "label": "command"
+    },
+    {
+      "from": "n0",
+      "to": "n9",
+      "label": "event"
+    },
+    {
+      "from": "n0",
+      "to": "n10",
+      "label": "event"
+    },
+    {
+      "from": "n0",
+      "to": "n11",
+      "label": "alarm"
+    },
+    {
+      "from": "n0",
+      "to": "n12",
+      "label": "response"
+    },
+    {
+      "from": "n0",
+      "to": "n13",
+      "label": "response"
+    },
+    {
+      "from": "n0",
+      "to": "n14",
+      "label": "data point"
+    },
+    {
+      "from": "n0",
+      "to": "n15",
+      "label": "operating state"
+    },
+    {
+      "from": "n0",
+      "to": "n16",
+      "label": "operating state"
+    },
+    {
+      "from": "n0",
+      "to": "n17",
+      "label": "operating state"
+    }
+  ]
+}

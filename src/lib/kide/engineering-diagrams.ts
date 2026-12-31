@@ -4,10 +4,61 @@ import { exportModelSet } from "@/lib/kide/model-exchange";
 import { sha256 } from "@/lib/kide/sha256";
 import { projectEngineeringGraphToStandards } from "./engineering-model-standards";
 
+export const ENGINEERING_GRAPH_FORMAT = "kide.engineering-graph/1" as const;
+
 type NodeKind = "root" | "data" | "operation" | "device" | "capability" | "activity" | "signal";
 type GraphNode = { id: string; label: string; description: string; lane: 0 | 1 | 2; kind: NodeKind };
 type GraphEdge = { from: string; to: string; label: string };
 export type Graph = { title: string; subtitle: string; nodes: GraphNode[]; edges: GraphEdge[] };
+export type CanonicalEngineeringGraph = Graph & { format: typeof ENGINEERING_GRAPH_FORMAT };
+
+const VALID_NODE_KINDS = new Set<NodeKind>([
+  "root",
+  "data",
+  "operation",
+  "device",
+  "capability",
+  "activity",
+  "signal",
+]);
+
+export function toCanonicalEngineeringGraph(g: Graph): CanonicalEngineeringGraph {
+  return {
+    format: ENGINEERING_GRAPH_FORMAT,
+    title: g.title,
+    subtitle: g.subtitle,
+    nodes: g.nodes.map((node) => ({ ...node })),
+    edges: g.edges.map((edge) => ({ ...edge })),
+  };
+}
+
+export function validateCanonicalEngineeringGraph(g: CanonicalEngineeringGraph): string[] {
+  const errors: string[] = [];
+  if (g.format !== ENGINEERING_GRAPH_FORMAT) {
+    errors.push(`Unsupported engineering graph format '${String(g.format)}'.`);
+  }
+  if (!g.title) errors.push("Engineering graph title is required.");
+  if (!Array.isArray(g.nodes) || g.nodes.length === 0) {
+    errors.push("Engineering graph must contain at least one node.");
+  }
+  const seen = new Set<string>();
+  for (const node of g.nodes ?? []) {
+    if (!node.id || !node.label) errors.push("Graph node requires id and label.");
+    if (seen.has(node.id)) errors.push(`Duplicate graph node ID '${node.id}'.`);
+    seen.add(node.id);
+    if (!VALID_NODE_KINDS.has(node.kind)) errors.push(`Invalid node kind '${String(node.kind)}'.`);
+    if (node.lane !== 0 && node.lane !== 1 && node.lane !== 2) {
+      errors.push(`Invalid node lane '${String(node.lane)}'.`);
+    }
+  }
+  for (const edge of g.edges ?? []) {
+    if (!seen.has(edge.from) || !seen.has(edge.to)) {
+      errors.push(`Dangling edge '${edge.from}' -> '${edge.to}'.`);
+    }
+    if (!edge.label) errors.push("Graph edge requires a non-empty label.");
+  }
+  return errors;
+}
 
 export type DiagramExportContext = {
   projectId: string;
@@ -302,10 +353,27 @@ function zip(entries: Array<{ path: string; content: string }>): Uint8Array {
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const central: Uint8Array[] = [];
+  const seenPaths = new Set<string>();
   const encoder32 = (size: number) => new DataView(new ArrayBuffer(size));
   let cursor = 0;
   const push = (chunk: Uint8Array) => { chunks.push(chunk); cursor += chunk.length; };
   for (const entry of entries) {
+    if (
+      !entry.path ||
+      entry.path.includes("\0") ||
+      entry.path.includes("\\") ||
+      entry.path.startsWith("/") ||
+      entry.path.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
+    ) {
+      throw new Error(`Unsafe ZIP entry path '${entry.path}'.`);
+    }
+    if (entry.content.includes("\0")) {
+      throw new Error(`ZIP entry '${entry.path}' contains a NUL byte.`);
+    }
+    if (seenPaths.has(entry.path)) {
+      throw new Error(`Duplicate ZIP entry path '${entry.path}'.`);
+    }
+    seenPaths.add(entry.path);
     const name = encoder.encode(entry.path);
     const body = encoder.encode(entry.content);
     if (name.length > 65535 || body.length > 0xffffffff || cursor + body.length > 0xffffffff) {

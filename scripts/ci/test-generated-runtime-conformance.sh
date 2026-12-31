@@ -327,4 +327,61 @@ if (commands < 1) throw new Error("Structured Text runtime contract found no com
 console.log(JSON.stringify({ functionBlocks: blocks.length, commands }));
 JS
 
-echo "Generated ROS 2, Zetta and Structured Text runtime contracts executed successfully."
+# --- Java Controller runtime contract --------------------------------------
+mapfile -t java_sources < <(find "$tmp/generated/java" -type f -name '*.java' | sort)
+[[ "${#java_sources[@]}" -gt 0 ]] || fail "Java fixture is missing .java source"
+mkdir -p "$tmp/java-classes" "$tmp/java-runner"
+javac -encoding UTF-8 -d "$tmp/java-classes" "${java_sources[@]}"
+
+cat >"$tmp/java-runner/JavaRuntimeRunner.java" <<'JAVA'
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+
+public final class JavaRuntimeRunner {
+    public static void main(String[] args) throws Exception {
+        Class<?> cls = Class.forName(args[0]);
+        List<String> commands = new ArrayList<>();
+        List<String> signals = new ArrayList<>();
+        BiConsumer<String, Map<String, Object>> cmd = (k, p) -> commands.add(k);
+        BiConsumer<String, Map<String, Object>> sig = (k, p) -> signals.add(k);
+        Object controller = cls.getConstructor(BiConsumer.class, BiConsumer.class).newInstance(cmd, sig);
+        int sendCount = 0;
+        int onCount = 0;
+        for (Method m : cls.getDeclaredMethods()) {
+            if (m.getName().startsWith("send_")) {
+                Class<?>[] params = m.getParameterTypes();
+                Object[] values = new Object[params.length];
+                for (int i = 0; i < params.length; i++) {
+                    if (params[i] == int.class) values[i] = 7;
+                    else if (params[i] == double.class) values[i] = 1.5d;
+                    else if (params[i] == boolean.class) values[i] = true;
+                    else if (params[i] == String.class) values[i] = "sample";
+                    else if (params[i] == List.class) values[i] = List.of("sample");
+                    else values[i] = Map.of("sample", true);
+                }
+                m.invoke(controller, values);
+                sendCount++;
+            } else if (m.getName().startsWith("on_")) {
+                m.invoke(controller, Map.of("sample", true));
+                onCount++;
+            }
+        }
+        if (sendCount < 1 || commands.size() != sendCount) {
+            throw new AssertionError("Java controller command dispatch mismatch");
+        }
+        if (signals.size() != onCount) {
+            throw new AssertionError("Java controller signal listener mismatch");
+        }
+        System.out.println("{\"commandsExecuted\":" + sendCount + ",\"signalsHandled\":" + onCount + "}");
+    }
+}
+JAVA
+
+javac -encoding UTF-8 -cp "$tmp/java-classes" -d "$tmp/java-runner" "$tmp/java-runner/JavaRuntimeRunner.java"
+java_class_name="com.kide.generated.$(basename "${java_sources[0]}" .java)"
+java -cp "$tmp/java-classes:$tmp/java-runner" JavaRuntimeRunner "$java_class_name"
+
+echo "Generated Java, ROS 2, Zetta and Structured Text runtime contracts executed successfully."

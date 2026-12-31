@@ -1,0 +1,102 @@
+{
+  "codegenIrFingerprint": "f82a802ae47ac8558bc24961870c8624c643bd15b0499c0156aebd8f69b960ea",
+  "targets": {
+    "java": {
+      "targetVersion": "1",
+      "modelFingerprint": "f82a802ae47ac8558bc24961870c8624c643bd15b0499c0156aebd8f69b960ea",
+      "bundleFingerprint": "3fb419be507e13a94dbcbb6c728753113c8a479e582bd84116377112b2a6ec50",
+      "artifacts": [
+        {
+          "path": "java/com/kide/generated/ConsolidatedController.java",
+          "mediaType": "text/x-java-source",
+          "bytes": 2668,
+          "sha256": "970fa6afe815627f64a86a23771e7d3dac202cae78831ef1661a33269b14deff"
+        }
+      ]
+    },
+    "ros2-python": {
+      "targetVersion": "1",
+      "modelFingerprint": "f82a802ae47ac8558bc24961870c8624c643bd15b0499c0156aebd8f69b960ea",
+      "bundleFingerprint": "411e1a56de8d226d491c7f58b97e9579e621399a7a9a053ca8557a624394a34e",
+      "artifacts": [
+        {
+          "path": "ros2/kide_consolidated/package.xml",
+          "mediaType": "application/xml",
+          "bytes": 427,
+          "sha256": "3ad8a59b47cb849d6fd0cb301e10ec22afa998f579665cb7c444090fc357c5b8"
+        },
+        {
+          "path": "ros2/kide_consolidated/setup.py",
+          "mediaType": "text/x-python",
+          "bytes": 587,
+          "sha256": "64080077bf39e3279cbe19669233af8b2eb4bb8fd4c346442561a7881b7ac93a"
+        },
+        {
+          "path": "ros2/kide_consolidated/setup.cfg",
+          "mediaType": "text/plain",
+          "bytes": 103,
+          "sha256": "604391c8d11dbf00161330ad0f603ad570ab6a5ec2473b996798ee30039f2d57"
+        },
+        {
+          "path": "ros2/kide_consolidated/resource/kide_consolidated",
+          "mediaType": "text/plain",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "ros2/kide_consolidated/kide_consolidated/__init__.py",
+          "mediaType": "text/x-python",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "ros2/kide_consolidated/kide_consolidated/controller.py",
+          "mediaType": "text/x-python",
+          "bytes": 2519,
+          "sha256": "da4bb46840991586eb07d6b5407f8a846c25ef41d495ad59011f1f66de1b8cd4"
+        }
+      ]
+    },
+    "iec61131-st": {
+      "targetVersion": "1",
+      "modelFingerprint": "f82a802ae47ac8558bc24961870c8624c643bd15b0499c0156aebd8f69b960ea",
+      "bundleFingerprint": "bf37231268c7c1d77b21b0ab9e64f3d47412ee4b7ba74d23807584a9f49fe9fc",
+      "artifacts": [
+        {
+          "path": "plc/consolidated.st",
+          "mediaType": "text/x-iec61131",
+          "bytes": 669,
+          "sha256": "86a7b6a0df2b6214153a4850f742a305db013ea407991ff73a199394bd08d7e0"
+        }
+      ]
+    },
+    "zetta-node": {
+      "targetVersion": "1",
+      "modelFingerprint": "f82a802ae47ac8558bc24961870c8624c643bd15b0499c0156aebd8f69b960ea",
+      "bundleFingerprint": "174328fda6ea0b3a8852e88336a3014df2b9bc771f883fb18127e91ea9977cc0",
+      "artifacts": [
+        {
+          "path": "zetta/package.json",
+          "mediaType": "application/json",
+          "bytes": 157,
+          "sha256": "31faf4183ce3ca37e9b9ffce3e5d1a3667eacc0b7f6ca396f476c5731067c0d8"
+        },
+        {
+          "path": "zetta/index.js",
+          "mediaType": "text/javascript",
+          "bytes": 1779,
+          "sha256": "4051c7a88454d1d84391406c4ef6694b8ee0637cfc88820731741d091ae4be7c"
+        }
+      ]
+    }
+  },
+  "engineeringGraph": {
+    "title": "Ecre.mncspec",
+    "nodeCount": 18,
+    "edgeCount": 17,
+    "svgSha256": "9ed43848fe7d1f5bbffa1caa44d26582a0a426f5ca0a44abb9d3de6dcec00e57",
+    "umlXmiSha256": "041503ae94a1e48b8f69167d309cfc33ec1311cc0c281916d55bce0a917fdd83",
+    "sysmlV2Sha256": "845915c6d14d4dd12498d0a9329a5b2fa3940c82a3b4d59f0c686f6e1a9bbfbb",
+    "traceJsonSha256": "61cf572d44f4991019d0050c8136cfc69630daa7341db9f13a9c2015843af08f"
+  }
+}
