@@ -1,12 +1,12 @@
-import { BaseParser, ParseError } from "./parser-base";
+import { BaseParser, ParseError, runParser } from "./parser-base";
 import type {
   ActionNode,
-  ActionRefNode,
   CapabilitiesOutcomeNode,
   CapabilityFileNode,
   CapabilityNode,
   ControlCapabilitiesNode,
   ParseResult,
+  ResponseBlockNode,
 } from "./ast";
 
 /**
@@ -111,25 +111,17 @@ class CapabilityParser extends BaseParser {
   private initAction(): ActionNode {
     this.expectKw("Init");
     this.expectPunct("{");
-    const action: ActionNode = {
-      node: "Action",
-      raiseAlarm: [],
-      fireCommand: [],
-      publishEvent: [],
-      triggerDataPoint: [],
-      executeOperation: [],
-      transitionStates: [],
-    };
+    const action = this.emptyActionNode();
 
     while (!this.isPunct("}") && !this.atEnd) {
       if (this.isKw("subscribe")) {
         this.next();
         if (this.acceptKw("alarms")) {
-          action.raiseAlarm.push(...this.actionRefList("alarm"));
+          action.raiseAlarm.push(...this.parseActionRefList("alarm"));
         } else if (this.acceptKw("events")) {
-          action.publishEvent.push(...this.actionRefList("event"));
+          action.publishEvent.push(...this.parseActionRefList("event"));
         } else if (this.acceptKw("data")) {
-          action.triggerDataPoint.push(...this.actionRefList("dataPoint"));
+          action.triggerDataPoint.push(...this.parseActionRefList("dataPoint"));
         } else {
           throw new ParseError(
             this.cur,
@@ -138,10 +130,33 @@ class CapabilityParser extends BaseParser {
         }
       } else if (this.acceptKw("fire")) {
         this.expectKw("Commands");
-        action.fireCommand.push(...this.actionRefList("command", true));
+        action.fireCommand.push(
+          ...this.parseActionRefList("command", {
+            parseResponseHandling: () => {
+              // 'responses=>' '{' ResponseBlock (',' ResponseBlock)* '}'
+              if (!this.isKw("responses") || !this.isPunct("=>", 1)) return undefined;
+              this.next();
+              this.next();
+              this.expectPunct("{");
+              const handling: ResponseBlockNode[] = [];
+              while (!this.isPunct("}") && !this.atEnd) {
+                const response = this.qualifiedRef("response");
+                handling.push({
+                  node: "ResponseBlock",
+                  response,
+                  validationRules: [],
+                  responseAggregationRules: [],
+                });
+                this.acceptPunct(",");
+              }
+              this.expectPunct("}");
+              return handling;
+            },
+          }),
+        );
       } else if (this.acceptKw("execute")) {
         this.expectKw("Operations");
-        action.executeOperation.push(...this.actionRefList("operation"));
+        action.executeOperation.push(...this.parseActionRefList("operation"));
       } else {
         throw new ParseError(
           this.cur,
@@ -151,49 +166,6 @@ class CapabilityParser extends BaseParser {
     }
     this.expectPunct("}");
     return action;
-  }
-
-  private actionRefList(
-    kind: "alarm" | "command" | "event" | "dataPoint" | "operation",
-    allowResponses = false,
-  ): ActionRefNode[] {
-    this.expectPunct("[");
-    const out: ActionRefNode[] = [];
-    while (!this.isPunct("]") && !this.atEnd) {
-      const ref = this.qualifiedRef(kind);
-      this.expectPunct("(");
-      const item: ActionRefNode = { ref, parameterValues: [], parameterMappings: [] };
-      if (!this.isPunct(")")) {
-        item.parameterValues.push(this.primitiveValue());
-        while (this.acceptPunct(",")) item.parameterValues.push(this.primitiveValue());
-      }
-      this.expectPunct(")");
-
-      // 'responses=>' '{' ResponseBlock (',' ResponseBlock)* '}'
-      if (allowResponses && this.isKw("responses") && this.isPunct("=>", 1)) {
-        this.next();
-        this.next();
-        this.expectPunct("{");
-        const handling: ActionRefNode["responseHandling"] = [];
-        while (!this.isPunct("}") && !this.atEnd) {
-          const response = this.qualifiedRef("response");
-          handling.push({
-            node: "ResponseBlock",
-            response,
-            validationRules: [],
-            responseAggregationRules: [],
-          });
-          this.acceptPunct(",");
-        }
-        this.expectPunct("}");
-        item.responseHandling = handling;
-      }
-
-      out.push(item);
-      this.acceptPunct(",");
-    }
-    this.expectPunct("]");
-    return out;
   }
 
   private controlCapabilities(): ControlCapabilitiesNode {
@@ -285,29 +257,5 @@ class CapabilityParser extends BaseParser {
 }
 
 export function parseCapability(source: string): ParseResult<CapabilityFileNode> {
-  const parser = new CapabilityParser(source);
-  let ast: CapabilityFileNode | null = null;
-  try {
-    ast = parser.parse();
-  } catch (error) {
-    if (error instanceof ParseError) {
-      parser.diagnostics.push({
-        severity: "error",
-        message: error.message,
-        code: error.code,
-        line: error.token.line,
-        column: error.token.column,
-        offset: error.token.offset,
-        length: Math.max(error.token.length, 1),
-      });
-    } else {
-      throw error;
-    }
-  }
-  return {
-    kind: "cap",
-    ast,
-    diagnostics: parser.diagnostics,
-    references: parser.references,
-  };
+  return runParser("cap", new CapabilityParser(source));
 }

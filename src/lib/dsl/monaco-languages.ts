@@ -7,7 +7,7 @@
  */
 import type { Monaco } from "@monaco-editor/react";
 import type { editor, languages, Position } from "monaco-editor";
-import { DSL_KEYWORDS, DSL_LANGUAGES } from "./index";
+import { DSL_KEYWORDS, DSL_LANGUAGES, REF_LABEL } from "./index";
 import type { Diagnostic, DslKind, RefKind } from "./ast";
 import {
   findDefinitions,
@@ -65,25 +65,6 @@ const RELEVANT_SYMBOLS: Record<DslKind, RefKind[]> = {
     "command",
     "event",
   ],
-};
-
-const SYMBOL_LABEL: Record<RefKind, string> = {
-  dataModel: "data model",
-  parameter: "parameter",
-  command: "command",
-  event: "event",
-  alarm: "alarm",
-  dataPoint: "data point",
-  response: "response",
-  operation: "operation",
-  capability: "capability",
-  activity: "activity",
-  activityDiagram: "activity diagram",
-  interface: "component interface",
-  controlNode: "control node",
-  operatingState: "operating state",
-  interfaceItem: "interface item",
-  outcomeItem: "capability outcome",
 };
 
 /** Plain-language documentation shown on hover and beside completions. */
@@ -227,7 +208,7 @@ let registered = false;
 let currentSymbols: () => SymbolTable | null = () => null;
 let currentLanguageIndex: () => WorkspaceLanguageIndex | null = () => null;
 
-function modelMatchesPath(model: editor.ITextModel, path: string): boolean {
+export function modelMatchesPath(model: editor.ITextModel, path: string): boolean {
   const uri = decodeURIComponent(model.uri.toString());
   const uriPath = decodeURIComponent(model.uri.path).replace(/^\/+/, "");
   return (
@@ -347,9 +328,9 @@ export function registerKideLanguages(
                 kind: monaco.languages.CompletionItemKind.Reference,
                 insertText: name,
                 range,
-                detail: SYMBOL_LABEL[refKind],
+                detail: REF_LABEL[refKind],
                 documentation: {
-                  value: `Declared in this workspace as a ${SYMBOL_LABEL[refKind]}.`,
+                  value: `Declared in this workspace as a ${REF_LABEL[refKind]}.`,
                 },
                 sortText: `1${name}`,
               });
@@ -397,7 +378,7 @@ export function registerKideLanguages(
                 range,
                 contents: [
                   { value: `**${word.word}**` },
-                  { value: `Declared in this workspace as a ${SYMBOL_LABEL[refKind]}.` },
+                  { value: `Declared in this workspace as a ${REF_LABEL[refKind]}.` },
                 ],
               };
             }

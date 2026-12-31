@@ -4,6 +4,7 @@ import * as monacoApi from "monaco-editor";
 import type { editor } from "monaco-editor";
 import {
   applyDiagnostics,
+  modelMatchesPath,
   MONACO_LANGUAGE_ID,
   registerKideLanguages,
   type SymbolTable,
@@ -31,14 +32,6 @@ export interface MonacoDslEditorProps {
   onCursorLine?: (line: number) => void;
   height?: string;
   readOnly?: boolean;
-}
-
-function modelMatchesPath(model: editor.ITextModel, path: string): boolean {
-  const uri = decodeURIComponent(model.uri.toString());
-  const uriPath = decodeURIComponent(model.uri.path).replace(/^\/+/, "");
-  return (
-    uri === path || uri.endsWith(`/${path}`) || uriPath === path || uriPath.endsWith(`/${path}`)
-  );
 }
 
 function syncWorkspaceModels(

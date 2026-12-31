@@ -1,13 +1,20 @@
 import { tokenize, type Token } from "./lexer";
 import {
   PRIMITIVE_VALUE_TYPES,
+  type ActionNode,
+  type ActionRefNode,
   type Diagnostic,
+  type DslKind,
+  type DslRoot,
   type Named,
   type ParameterNode,
+  type ParameterTranslationNode,
+  type ParseResult,
   type PrimitiveValue,
   type PrimitiveValueType,
   type RefKind,
   type Reference,
+  type ResponseBlockNode,
   type Severity,
 } from "./ast";
 
@@ -20,6 +27,13 @@ export class ParseError extends Error {
     super(message);
     this.name = "ParseError";
   }
+}
+
+export type ActionRefKind = "alarm" | "command" | "event" | "dataPoint" | "operation";
+
+export interface ActionRefListOptions {
+  parseParameterMapping?: () => ParameterTranslationNode;
+  parseResponseHandling?: () => ResponseBlockNode[] | undefined;
 }
 
 const EOF_TOKEN: Token = {
@@ -386,6 +400,53 @@ export class BaseParser {
     return out;
   }
 
+  protected emptyActionNode(): ActionNode {
+    return {
+      node: "Action",
+      raiseAlarm: [],
+      fireCommand: [],
+      publishEvent: [],
+      triggerDataPoint: [],
+      executeOperation: [],
+      transitionStates: [],
+    };
+  }
+
+  protected parseActionRefList(
+    kind: ActionRefKind,
+    options?: ActionRefListOptions,
+  ): ActionRefNode[] {
+    this.expectPunct("[");
+    const out: ActionRefNode[] = [];
+    while (!this.isPunct("]") && !this.atEnd) {
+      const ref = this.qualifiedRef(kind);
+      this.expectPunct("(");
+      const item: ActionRefNode = { ref, parameterValues: [], parameterMappings: [] };
+      if (!this.isPunct(")")) {
+        if (options?.parseParameterMapping && this.isKw("inputParameters")) {
+          item.parameterMappings.push(options.parseParameterMapping());
+          while (this.acceptPunct(",")) {
+            item.parameterMappings.push(options.parseParameterMapping());
+          }
+        } else {
+          item.parameterValues.push(this.primitiveValue());
+          while (this.acceptPunct(",")) {
+            item.parameterValues.push(this.primitiveValue());
+          }
+        }
+      }
+      this.expectPunct(")");
+      const responseHandling = options?.parseResponseHandling?.();
+      if (responseHandling !== undefined) {
+        item.responseHandling = responseHandling;
+      }
+      out.push(item);
+      this.acceptPunct(",");
+    }
+    this.expectPunct("]");
+    return out;
+  }
+
   /* ---------------------------------------------------------------- */
   /* Error recovery                                                    */
   /* ---------------------------------------------------------------- */
@@ -427,4 +488,34 @@ export class BaseParser {
       "grammar.duplicate-section",
     );
   }
+}
+
+export function runParser<T extends DslRoot>(
+  kind: DslKind,
+  parser: BaseParser & { parse(): T },
+): ParseResult<T> {
+  let ast: T | null = null;
+  try {
+    ast = parser.parse();
+  } catch (error) {
+    if (error instanceof ParseError) {
+      parser.diagnostics.push({
+        severity: "error",
+        message: error.message,
+        code: error.code,
+        line: error.token.line,
+        column: error.token.column,
+        offset: error.token.offset,
+        length: Math.max(error.token.length, 1),
+      });
+    } else {
+      throw error;
+    }
+  }
+  return {
+    kind,
+    ast,
+    diagnostics: parser.diagnostics,
+    references: parser.references,
+  };
 }

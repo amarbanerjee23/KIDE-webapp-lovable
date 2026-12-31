@@ -1,7 +1,6 @@
-import { BaseParser, ParseError } from "./parser-base";
+import { BaseParser, ParseError, runParser } from "./parser-base";
 import type {
   ActionNode,
-  ActionRefNode,
   AlarmNode,
   CheckParameterConditionNode,
   CommandNode,
@@ -606,32 +605,41 @@ class MncParser extends BaseParser {
   private action(): ActionNode {
     this.expectKw("Action");
     this.expectPunct("{");
-    const action: ActionNode = {
-      node: "Action",
-      raiseAlarm: [],
-      fireCommand: [],
-      publishEvent: [],
-      triggerDataPoint: [],
-      executeOperation: [],
-      transitionStates: [],
-    };
+    const action = this.emptyActionNode();
+    const parseParameterMapping = () => this.parameterTranslation();
 
     while (!this.isPunct("}") && !this.atEnd) {
       if (this.acceptKw("raise")) {
         this.expectKw("alarms");
-        action.raiseAlarm.push(...this.actionRefList("alarm"));
+        action.raiseAlarm.push(...this.parseActionRefList("alarm", { parseParameterMapping }));
       } else if (this.acceptKw("fire")) {
         this.expectKw("commands");
-        action.fireCommand.push(...this.actionRefList("command", true));
+        action.fireCommand.push(
+          ...this.parseActionRefList("command", {
+            parseParameterMapping,
+            parseResponseHandling: () => {
+              if (!this.isPunct("->")) return undefined;
+              this.next();
+              this.expectKw("expected");
+              const handling: ResponseBlockNode[] = [];
+              while (this.isKw("expectedResponse")) handling.push(this.responseBlock());
+              return handling;
+            },
+          }),
+        );
       } else if (this.acceptKw("generate")) {
         this.expectKw("events");
-        action.publishEvent.push(...this.actionRefList("event"));
+        action.publishEvent.push(...this.parseActionRefList("event", { parseParameterMapping }));
       } else if (this.acceptKw("trigger")) {
         this.expectKw("data");
-        action.triggerDataPoint.push(...this.actionRefList("dataPoint"));
+        action.triggerDataPoint.push(
+          ...this.parseActionRefList("dataPoint", { parseParameterMapping }),
+        );
       } else if (this.acceptKw("execute")) {
         this.expectKw("operations");
-        action.executeOperation.push(...this.actionRefList("operation"));
+        action.executeOperation.push(
+          ...this.parseActionRefList("operation", { parseParameterMapping }),
+        );
       } else if (this.acceptKw("transition")) {
         this.expectKw("states");
         this.expectPunct("[");
@@ -649,44 +657,6 @@ class MncParser extends BaseParser {
     }
     this.expectPunct("}");
     return action;
-  }
-
-  private actionRefList(
-    kind: "alarm" | "command" | "event" | "dataPoint" | "operation",
-    allowExpected = false,
-  ): ActionRefNode[] {
-    this.expectPunct("[");
-    const out: ActionRefNode[] = [];
-    while (!this.isPunct("]") && !this.atEnd) {
-      const ref = this.qualifiedRef(kind);
-      this.expectPunct("(");
-      const item: ActionRefNode = { ref, parameterValues: [], parameterMappings: [] };
-      if (!this.isPunct(")")) {
-        if (this.isKw("inputParameters")) {
-          item.parameterMappings.push(this.parameterTranslation());
-          while (this.acceptPunct(",")) {
-            item.parameterMappings.push(this.parameterTranslation());
-          }
-        } else {
-          item.parameterValues.push(this.primitiveValue());
-          while (this.acceptPunct(",")) {
-            item.parameterValues.push(this.primitiveValue());
-          }
-        }
-      }
-      this.expectPunct(")");
-      if (allowExpected && this.isPunct("->")) {
-        this.next();
-        this.expectKw("expected");
-        const handling: ResponseBlockNode[] = [];
-        while (this.isKw("expectedResponse")) handling.push(this.responseBlock());
-        item.responseHandling = handling;
-      }
-      out.push(item);
-      this.acceptPunct(",");
-    }
-    this.expectPunct("]");
-    return out;
   }
 
   private transition(): TransitionNode {
@@ -845,29 +815,5 @@ function numericValue(value: PrimitiveValue | undefined): number | undefined {
 }
 
 export function parseMnc(source: string): ParseResult<MncModelNode> {
-  const parser = new MncParser(source);
-  let ast: MncModelNode | null = null;
-  try {
-    ast = parser.parse();
-  } catch (error) {
-    if (error instanceof ParseError) {
-      parser.diagnostics.push({
-        severity: "error",
-        message: error.message,
-        code: error.code,
-        line: error.token.line,
-        column: error.token.column,
-        offset: error.token.offset,
-        length: Math.max(error.token.length, 1),
-      });
-    } else {
-      throw error;
-    }
-  }
-  return {
-    kind: "mncspec",
-    ast,
-    diagnostics: parser.diagnostics,
-    references: parser.references,
-  };
+  return runParser("mncspec", new MncParser(source));
 }

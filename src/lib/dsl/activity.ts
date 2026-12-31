@@ -1,4 +1,4 @@
-import { BaseParser, ParseError } from "./parser-base";
+import { BaseParser, ParseError, runParser } from "./parser-base";
 import type {
   ActivityCheckConditionNode,
   ActivityDiagramNode,
@@ -437,29 +437,5 @@ class ActivityParser extends BaseParser {
 }
 
 export function parseActivity(source: string): ParseResult<ActivityFileNode> {
-  const parser = new ActivityParser(source);
-  let ast: ActivityFileNode | null = null;
-  try {
-    ast = parser.parse();
-  } catch (error) {
-    if (error instanceof ParseError) {
-      parser.diagnostics.push({
-        severity: "error",
-        message: error.message,
-        code: error.code,
-        line: error.token.line,
-        column: error.token.column,
-        offset: error.token.offset,
-        length: Math.max(error.token.length, 1),
-      });
-    } else {
-      throw error;
-    }
-  }
-  return {
-    kind: "activity",
-    ast,
-    diagnostics: parser.diagnostics,
-    references: parser.references,
-  };
+  return runParser("activity", new ActivityParser(source));
 }

@@ -9,6 +9,8 @@ import {
   parseOperation,
   type Diagnostic,
 } from "./index";
+import { modelMatchesPath } from "./monaco-languages";
+import { BaseParser, ParseError, runParser } from "./parser-base";
 
 /**
  * Conformance corpus taken verbatim from the KIDE repository
@@ -252,5 +254,202 @@ describe("reference workspace", () => {
       file.diagnostics.map((d) => `${file.path}:${d.line} ${d.code} ${d.message}`),
     );
     expect(problems).toEqual([]);
+  });
+});
+
+describe("action list parsing and shared helpers", () => {
+  it("parses Capability Init actions with responses => on fire Commands", () => {
+    const result = parseCapability(`Capability Observe compatible component interface Device {
+  Init {
+    subscribe alarms [ Overheat() ]
+    subscribe events [ Ready(true) ]
+    subscribe data [ Temp(25) ]
+    fire Commands [ Start(1, "fast") responses => { Started, ReadyResp } ]
+    execute Operations [ Calibrate(42) ]
+  }
+  providesControlCapabilities {
+    fireable commands : Start
+    receivable events : Ready
+  }
+}
+`);
+    expect(errors(result.diagnostics)).toEqual([]);
+    const init = result.ast?.capabilities[0]?.requiredInitProcess;
+    expect(init?.raiseAlarm).toEqual([
+      { ref: "Overheat", parameterValues: [], parameterMappings: [] },
+    ]);
+    expect(init?.publishEvent).toEqual([
+      { ref: "Ready", parameterValues: [{ kind: "bool", value: true }], parameterMappings: [] },
+    ]);
+    expect(init?.triggerDataPoint).toEqual([
+      { ref: "Temp", parameterValues: [{ kind: "int", value: 25 }], parameterMappings: [] },
+    ]);
+    expect(init?.executeOperation).toEqual([
+      { ref: "Calibrate", parameterValues: [{ kind: "int", value: 42 }], parameterMappings: [] },
+    ]);
+    expect(init?.fireCommand).toEqual([
+      {
+        ref: "Start",
+        parameterValues: [
+          { kind: "int", value: 1 },
+          { kind: "string", value: "fast" },
+        ],
+        parameterMappings: [],
+        responseHandling: [
+          {
+            node: "ResponseBlock",
+            response: "Started",
+            validationRules: [],
+            responseAggregationRules: [],
+          },
+          {
+            node: "ResponseBlock",
+            response: "ReadyResp",
+            validationRules: [],
+            responseAggregationRules: [],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("rejects responses => on non-command Capability Init actions", () => {
+    const result = parseCapability(`Capability Observe compatible component interface Device {
+  Init {
+    subscribe events [ Ready() responses => { Started } ]
+  }
+  providesControlCapabilities {
+    receivable events : Ready
+  }
+}
+`);
+    expect(errors(result.diagnostics).length).toBeGreaterThan(0);
+  });
+
+  it("parses MNC actions with inputParameters mappings and -> expected response blocks", () => {
+    const result = parseMnc(`Model M
+InterfaceDescription I {
+  commands { Move[ int targetSpeed ] }
+  responses { Ack[] }
+  events { Publish Done[ int rawSpeed ] }
+}
+ControlNode N implements interface I {
+  EventBlock {
+    Event Done {
+      Action {
+        fire commands [
+          Move(inputParameters(rawSpeed) => translatedParameters(targetSpeed)) -> expected
+            expectedResponse Ack { }
+        ]
+        generate events [ Done(10) ]
+      }
+    }
+  }
+}
+`);
+    expect(errors(result.diagnostics)).toEqual([]);
+    const action = result.ast?.controlNodes[0]?.eventBlocks[0]?.action;
+    expect(action?.fireCommand).toEqual([
+      {
+        ref: "Move",
+        parameterValues: [],
+        parameterMappings: [
+          {
+            node: "ParameterTranslation",
+            inputParameters: ["rawSpeed"],
+            translatedParameter: "targetSpeed",
+          },
+        ],
+        responseHandling: [
+          {
+            node: "ResponseBlock",
+            response: "Ack",
+            validationRules: [],
+            responseAggregationRules: [],
+          },
+        ],
+      },
+    ]);
+    expect(action?.publishEvent).toEqual([
+      { ref: "Done", parameterValues: [{ kind: "int", value: 10 }], parameterMappings: [] },
+    ]);
+  });
+
+  it("clamps zero-length ParseError tokens and rethrows unexpected errors in runParser", () => {
+    class ZeroLengthErrorParser extends BaseParser {
+      parse(): never {
+        throw new ParseError(this.cur, "Unexpected EOF", "test.eof");
+      }
+    }
+
+    const parseResult = runParser("dml", new ZeroLengthErrorParser(""));
+    expect(parseResult.ast).toBeNull();
+    expect(parseResult.diagnostics).toEqual([
+      {
+        severity: "error",
+        message: "Unexpected EOF",
+        code: "test.eof",
+        line: 1,
+        column: 1,
+        offset: 0,
+        length: 1,
+      },
+    ]);
+
+    class UnexpectedErrorParser extends BaseParser {
+      parse(): never {
+        throw new TypeError("boom");
+      }
+    }
+
+    expect(() => runParser("dml", new UnexpectedErrorParser(""))).toThrow(TypeError);
+  });
+
+  it("matches Monaco model URIs against workspace file paths", () => {
+    const mockModel = (uriString: string, uriPath: string) =>
+      ({
+        uri: {
+          toString: () => uriString,
+          path: uriPath,
+        },
+      }) as Parameters<typeof modelMatchesPath>[0];
+
+    expect(modelMatchesPath(mockModel("Ecre.dml", "/Ecre.dml"), "Ecre.dml")).toBe(true);
+    expect(
+      modelMatchesPath(
+        mockModel(
+          "file:///workspace/models/Mission.activity",
+          "/workspace/models/Mission.activity",
+        ),
+        "Mission.activity",
+      ),
+    ).toBe(true);
+    expect(
+      modelMatchesPath(
+        mockModel(
+          "file:///workspace/models/Mission.activity",
+          "/workspace/models/Mission.activity",
+        ),
+        "models/Mission.activity",
+      ),
+    ).toBe(true);
+    expect(
+      modelMatchesPath(
+        mockModel("file:///models/My%20Model.cap", "/models/My%20Model.cap"),
+        "My Model.cap",
+      ),
+    ).toBe(true);
+    expect(
+      modelMatchesPath(
+        mockModel("file:///workspace/Model.cap", "/workspace/Model.cap"),
+        "odel.cap",
+      ),
+    ).toBe(false);
+    expect(
+      modelMatchesPath(
+        mockModel("file:///workspace/Other.cap", "/workspace/Other.cap"),
+        "Model.cap",
+      ),
+    ).toBe(false);
   });
 });
