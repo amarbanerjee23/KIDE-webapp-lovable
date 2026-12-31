@@ -13,7 +13,8 @@
     "test:unit": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "test:ci": "bun run test:unit && bun run test:coverage"
+    "test:ci": "bun run test:unit && bun run test:coverage",
+    "verify-workflow-pins": "node scripts/ci/verify-workflow-pins.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

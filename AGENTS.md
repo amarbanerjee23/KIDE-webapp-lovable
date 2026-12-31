@@ -54,3 +54,10 @@ existing authenticated working-copy source-map save path.
 Authentication/data-platform invariant: KIDE is self-hostable and must not require Supabase,
 Firebase, Auth0, or another hosted BaaS. Better Auth owns authentication/session handling and
 PostgreSQL is the application persistence boundary. Production secrets stay server-side.
+
+GitHub Actions supply-chain invariant: every external `uses:` reference in `.github/workflows/*.yml`
+and `.github/workflows/*.yaml` must be pinned to a verified 40-character commit SHA with an inline
+version comment (for example, `actions/checkout@<40-char-sha> # v5.1.0`). Verify locally before
+committing workflow changes with `node scripts/ci/verify-workflow-pins.mjs` (or
+`bun run verify-workflow-pins`).
+

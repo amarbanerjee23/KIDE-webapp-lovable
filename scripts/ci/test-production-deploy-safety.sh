@@ -21,7 +21,7 @@ grep -q 'environment: production' "$workflow" ||
   fail "production deployment must use protected GitHub environment"
 grep -q 'id-token: write' "$workflow" ||
   fail "production deployment must authenticate using short-lived credentials"
-grep -q 'google-github-actions/auth@v3' "$workflow" ||
+grep -Eq 'google-github-actions/auth@[0-9a-f]{40}([[:space:]]|$)' "$workflow" ||
   fail "production deployment must use Workload Identity Federation"
 grep -q 'GCP_WORKLOAD_IDENTITY_PROVIDER' "$workflow" ||
   fail "production workload identity provider is not required"
