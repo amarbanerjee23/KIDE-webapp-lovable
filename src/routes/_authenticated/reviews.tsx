@@ -235,11 +235,11 @@ function ReviewsPage() {
               <li key={review.id} className="rounded-lg border border-border bg-card p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   {review.status === "approved" ? (
-                    <CircleCheck className="size-4 text-emerald-400" />
+                    <CircleCheck className="size-4 text-data" />
                   ) : review.status === "changes_requested" ? (
-                    <RotateCcw className="size-4 text-amber-400" />
+                    <RotateCcw className="size-4 text-warning" />
                   ) : (
-                    <CircleDot className="size-4 text-primary" />
+                    <CircleDot className="size-4 text-capability" />
                   )}
                   <h2 className="text-sm font-medium">{review.title}</h2>
                   <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
