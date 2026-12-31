@@ -119,7 +119,7 @@ export function useWorkspacePersistence(enabled: boolean) {
       toast.error("Finish saving before switching projects", {
         id: "kide-unsaved-project-switch",
         description:
-          "Your previous project's edits are still pending. Wait for Saved, or return to Model languages to retry or export a backup.",
+          "Your previous project's edits are still pending. Wait for Saved, or return to the editor to retry, reload, or export a backup.",
       });
       return false;
     });

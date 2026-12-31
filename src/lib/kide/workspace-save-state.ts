@@ -21,6 +21,31 @@ export function isManualSaveRetryAvailable(status: WorkspaceSaveStatus): boolean
   return status === "error";
 }
 
+export function formatWorkspaceSaveLabel(
+  status: WorkspaceSaveStatus | null | undefined,
+): string | null {
+  switch (status) {
+    case "saving":
+      return "Saving…";
+    case "saved":
+      return "Saved";
+    case "read-only":
+      return "Read-only";
+    case "offline":
+      return "Offline";
+    case "conflict":
+      return "Save conflict";
+    case "error":
+      return "Save failed";
+    case "loading":
+      return "Loading…";
+    case "load-error":
+      return "Load failed";
+    default:
+      return null;
+  }
+}
+
 export interface WorkspaceSaveState {
   projectId: string | null;
   status: WorkspaceSaveStatus;
