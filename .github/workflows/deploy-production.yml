@@ -74,13 +74,9 @@ jobs:
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          GCP_PRODUCTION_SERVICE_ACCOUNT: ${{ secrets.GCP_PRODUCTION_SERVICE_ACCOUNT }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_PRODUCTION_SERVICE_ACCOUNT }}
         shell: bash
-        run: |
-          set -euo pipefail
-          [[ -n "$GCP_PROJECT_ID" ]] || { echo "Production GCP_PROJECT_ID variable is required." >&2; exit 1; }
-          [[ -n "$GCP_WORKLOAD_IDENTITY_PROVIDER" ]] || { echo "GCP_WORKLOAD_IDENTITY_PROVIDER is required." >&2; exit 1; }
-          [[ -n "$GCP_PRODUCTION_SERVICE_ACCOUNT" ]] || { echo "GCP_PRODUCTION_SERVICE_ACCOUNT is required." >&2; exit 1; }
+        run: bash deploy/gcp/validate-wif-identity.sh
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3

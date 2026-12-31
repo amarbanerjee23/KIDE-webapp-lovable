@@ -8,6 +8,7 @@ fail() {
 
 bash -n deploy/gcp/launch-preflight.sh
 bash -n deploy/gcp/qualify-live-deployment.sh
+bash -n deploy/gcp/validate-wif-identity.sh
 bash -n scripts/launch/live-smoke.sh
 bash scripts/ci/test-production-smoke-repeatability.sh
 bash scripts/ci/test-production-deploy-safety.sh

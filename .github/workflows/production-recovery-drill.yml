@@ -82,6 +82,14 @@ jobs:
           )) throw new Error("Exact-main successful post-merge push CI is mandatory");
           JS
 
+      - name: Require protected recovery GCP identity configuration
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_RECOVERY_SERVICE_ACCOUNT }}
+        shell: bash
+        run: bash deploy/gcp/validate-wif-identity.sh
+
       - name: Authenticate with protected recovery identity
         uses: google-github-actions/auth@v3
         with:
