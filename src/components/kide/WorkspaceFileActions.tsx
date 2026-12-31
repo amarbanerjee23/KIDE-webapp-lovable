@@ -20,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -134,21 +135,22 @@ export function WorkspaceFileActions({
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4">
-            <div className="grid gap-2">
-              <Label>Language</Label>
-              <Select value={newKind} onValueChange={(value) => setNewKind(value as DslKind)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DSL_LANGUAGES.map((language) => (
-                    <SelectItem key={language.kind} value={language.kind}>
-                      {language.label} ({language.extension})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <FormField id="new-model-language" label="Language" className="grid gap-2">
+              {(field, { labelId }) => (
+                <Select value={newKind} onValueChange={(value) => setNewKind(value as DslKind)}>
+                  <SelectTrigger id={field.id} aria-labelledby={labelId}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DSL_LANGUAGES.map((language) => (
+                      <SelectItem key={language.kind} value={language.kind}>
+                        {language.label} ({language.extension})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </FormField>
             <div className="grid gap-2">
               <Label htmlFor="new-model-path">File path</Label>
               <Input

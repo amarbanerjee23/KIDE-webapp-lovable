@@ -223,11 +223,11 @@ function AuthPage() {
           <div className="mb-6 grid size-12 place-items-center rounded-md border border-capability/40 bg-capability/10">
             <Network className="text-capability" />
           </div>
-          <h1 className="text-4xl font-semibold leading-tight">
+          <p className="text-4xl font-semibold leading-tight">
             Engineering decisions,
             <br />
             with evidence attached.
-          </h1>
+          </p>
           <p className="mt-5 text-base leading-relaxed text-muted-foreground">
             Create explainable control designs from requirements, device knowledge, and qualified
             synthesis rules.
@@ -259,9 +259,9 @@ function AuthPage() {
             </a>
           </Button>
           <p className="text-xs font-semibold uppercase text-primary">Secure workspace</p>
-          <h2 className="mt-2 text-2xl font-semibold">
+          <h1 className="mt-2 text-2xl font-semibold">
             {mode === "signin" ? "Welcome back" : "Create your account"}
-          </h2>
+          </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             {mode === "signin"
               ? "Continue to your engineering organization."
@@ -317,10 +317,13 @@ function AuthPage() {
               <Input
                 id="email"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 required
                 disabled={!authReady}
+                aria-invalid={Boolean(message)}
+                aria-describedby={message ? "auth-form-error" : undefined}
                 className="mt-1.5"
                 placeholder="engineer@company.com"
               />
@@ -335,22 +338,28 @@ function AuthPage() {
               <Input
                 id="password"
                 type="password"
+                autoComplete={mode === "signin" ? "current-password" : "new-password"}
                 minLength={8}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 required
                 disabled={!authReady}
+                aria-invalid={Boolean(message)}
+                aria-describedby={message ? "auth-form-error" : undefined}
                 className="mt-1.5"
               />
             </div>
-            {message && (
-              <p
-                role="status"
-                className="rounded-md border border-border bg-secondary/40 p-3 text-xs"
-              >
-                {message}
-              </p>
-            )}
+            <div
+              id="auth-form-error"
+              role="alert"
+              aria-live="assertive"
+              aria-atomic="true"
+              className={
+                message ? "rounded-md border border-border bg-secondary/40 p-3 text-xs" : "sr-only"
+              }
+            >
+              {message}
+            </div>
             <Button type="submit" className="w-full" disabled={busy || !authReady}>
               {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
             </Button>

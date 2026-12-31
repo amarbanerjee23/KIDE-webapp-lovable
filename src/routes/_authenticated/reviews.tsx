@@ -6,6 +6,8 @@ import { CircleCheck, CircleDot, MessageSquare, RotateCcw } from "lucide-react";
 import { WorkspaceHeader } from "@/components/kide/WorkspaceHeader";
 import { useProjectSelection } from "@/components/kide/useProjectSelection";
 import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
 import {
   addReviewComment,
   decideReview,
@@ -162,13 +164,18 @@ function ReviewsPage() {
                 </option>
               ))}
             </select>
-            <input
-              className="h-9 min-w-64 flex-1 rounded-md border border-border bg-background px-2 text-xs"
-              placeholder="What should be reviewed?"
-              disabled={!canRequestReview || !selection.projectId}
-              value={reviewTitle}
-              onChange={(event) => setReviewTitle(event.target.value)}
-            />
+            <FormField label="Review title" hideLabel className="min-w-64 flex-1">
+              {(field) => (
+                <Input
+                  {...field}
+                  className="border-border bg-background px-2 text-xs md:text-xs"
+                  placeholder="What should be reviewed?"
+                  disabled={!canRequestReview || !selection.projectId}
+                  value={reviewTitle}
+                  onChange={(event) => setReviewTitle(event.target.value)}
+                />
+              )}
+            </FormField>
             <Button
               size="sm"
               disabled={busy || !canRequestReview || !selection.projectId || !reviewTitle.trim()}
@@ -273,14 +280,23 @@ function ReviewsPage() {
                 </ul>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <input
-                    className="h-9 min-w-64 flex-1 rounded-md border border-border bg-background px-2 text-xs"
-                    placeholder="Add a comment"
-                    value={drafts[review.id] ?? ""}
-                    onChange={(event) =>
-                      setDrafts((current) => ({ ...current, [review.id]: event.target.value }))
-                    }
-                  />
+                  <FormField
+                    label={`Comment on ${review.title}`}
+                    hideLabel
+                    className="min-w-64 flex-1"
+                  >
+                    {(field) => (
+                      <Input
+                        {...field}
+                        className="border-border bg-background px-2 text-xs md:text-xs"
+                        placeholder="Add a comment"
+                        value={drafts[review.id] ?? ""}
+                        onChange={(event) =>
+                          setDrafts((current) => ({ ...current, [review.id]: event.target.value }))
+                        }
+                      />
+                    )}
+                  </FormField>
                   <Button
                     size="sm"
                     variant="secondary"
@@ -309,14 +325,23 @@ function ReviewsPage() {
 
                 {canDecide && review.status === "open" ? (
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <input
-                      className="h-9 min-w-64 flex-1 rounded-md border border-border bg-background px-2 text-xs"
-                      placeholder="Reason for the decision"
-                      value={notes[review.id] ?? ""}
-                      onChange={(event) =>
-                        setNotes((current) => ({ ...current, [review.id]: event.target.value }))
-                      }
-                    />
+                    <FormField
+                      label={`Decision reason for ${review.title}`}
+                      hideLabel
+                      className="min-w-64 flex-1"
+                    >
+                      {(field) => (
+                        <Input
+                          {...field}
+                          className="border-border bg-background px-2 text-xs md:text-xs"
+                          placeholder="Reason for the decision"
+                          value={notes[review.id] ?? ""}
+                          onChange={(event) =>
+                            setNotes((current) => ({ ...current, [review.id]: event.target.value }))
+                          }
+                        />
+                      )}
+                    </FormField>
                     <Button
                       size="sm"
                       disabled={busy || selection.projectsLoading || !selection.projectId}
