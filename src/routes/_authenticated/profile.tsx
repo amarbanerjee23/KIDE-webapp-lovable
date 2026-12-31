@@ -12,6 +12,7 @@ import {
   normalizeUiPreferences,
   UI_DENSITIES,
   UI_THEMES,
+  uiPreferencesQueryKey,
 } from "@/lib/ui-preferences";
 
 const title = "KIDE Profile — your account and working preferences";
@@ -33,6 +34,7 @@ export const Route = createFileRoute("/_authenticated/profile")({
 });
 
 function ProfilePage() {
+  const { queryClient, userId } = Route.useRouteContext();
   const load = useServerFn(getWorkspace);
   const save = useServerFn(updateProfile);
   const [email, setEmail] = useState("");
@@ -54,6 +56,10 @@ function ProfilePage() {
       setDensity(prefs.density);
       setTheme(prefs.theme);
       applyUiPreferences(prefs);
+      const effectiveUserId = data.userId || userId;
+      if (effectiveUserId) {
+        queryClient.setQueryData(uiPreferencesQueryKey(effectiveUserId), prefs);
+      }
       setOrgs(data.organizations.map((org) => ({ id: org.id, name: org.name, role: org.role })));
       setLoadError(null);
     } catch (error) {
@@ -61,7 +67,7 @@ function ProfilePage() {
       setLoadError(message);
       throw error;
     }
-  }, [load]);
+  }, [load, queryClient, userId]);
 
   useEffect(() => {
     void loadProfile().catch((error) =>
@@ -131,6 +137,9 @@ function ProfilePage() {
                     theme: preferences.theme,
                   },
                 });
+                if (userId) {
+                  queryClient.setQueryData(uiPreferencesQueryKey(userId), preferences);
+                }
                 applyUiPreferences(preferences);
                 toast.success("Profile saved");
               } catch (error) {
