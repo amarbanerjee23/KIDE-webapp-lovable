@@ -55,7 +55,7 @@ export const getKnowledgeGraphStatus = createServerFn({ method: "GET" })
 
 export const publishProjectKnowledgeGraph = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator(validateProjectionEnvelope)
+  .validator(validateProjectionEnvelope)
   .handler(async ({ data, context }) => {
     const projectRoots = data.nodes.filter(
       (node) => node.kind === "Project" && node.id.startsWith("urn:kide:project:"),

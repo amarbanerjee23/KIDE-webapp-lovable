@@ -94,7 +94,7 @@ export const listAllProjects = createServerFn({ method: "GET" })
 
 export const createProject = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator(
+  .validator(
     (input: { organizationId: string; name: string; description?: string; templateId?: string }) =>
       input,
   )
@@ -167,7 +167,7 @@ export const createProject = createServerFn({ method: "POST" })
 
 export const saveCheckpoint = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator(
+  .validator(
     (input: {
       projectId: string;
       label: string;
@@ -219,7 +219,7 @@ export const saveCheckpoint = createServerFn({ method: "POST" })
 
 export const listCheckpoints = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { projectId: string }) => input)
+  .validator((input: { projectId: string }) => input)
   .handler(async ({ data, context }) => {
     await requireProjectAccess(context.db, context.userId, data.projectId);
     const rows = await context.db<
@@ -249,7 +249,7 @@ export const listCheckpoints = createServerFn({ method: "POST" })
 
 export const requestReview = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator(
+  .validator(
     (input: { projectId: string; title: string; summary: string; designFingerprint: string }) =>
       input,
   )
@@ -314,7 +314,7 @@ export const requestReview = createServerFn({ method: "POST" })
 
 export const listReviews = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { projectId: string }) => input)
+  .validator((input: { projectId: string }) => input)
   .handler(async ({ data, context }) => {
     await requireProjectAccess(context.db, context.userId, data.projectId);
 
@@ -369,7 +369,7 @@ export const listReviews = createServerFn({ method: "POST" })
 
 export const addReviewComment = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator(
+  .validator(
     (input: { projectId: string; reviewId: string; body: string; anchor?: string }) => input,
   )
   .handler(async ({ data, context }) => {
@@ -418,7 +418,7 @@ export const addReviewComment = createServerFn({ method: "POST" })
 
 export const decideReview = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator(
+  .validator(
     (input: {
       projectId: string;
       reviewId: string;

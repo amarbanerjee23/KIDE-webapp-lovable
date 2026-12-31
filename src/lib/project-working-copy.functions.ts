@@ -12,7 +12,7 @@ import {
 
 export const loadProjectWorkingCopy = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator((input: { projectId: string }) => input)
+  .validator((input: { projectId: string }) => input)
   .handler(async ({ data, context }) => {
     const project = await requireProjectAccess(context.db, context.userId, data.projectId);
 
@@ -36,7 +36,7 @@ export const loadProjectWorkingCopy = createServerFn({ method: "POST" })
 
 export const saveProjectWorkingCopy = createServerFn({ method: "POST" })
   .middleware([requireKideAuth])
-  .inputValidator(
+  .validator(
     (input: {
       projectId: string;
       sources: Record<string, string>;
