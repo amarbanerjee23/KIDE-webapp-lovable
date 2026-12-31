@@ -9,9 +9,17 @@
  * produced by a named rule over the parsed models.
  */
 import type { Workspace } from "@/lib/dsl";
+import type { Approval } from "./approval-store";
 import type { SynthesisReport, Candidate } from "./synthesis";
 import { qualify, type QualificationReport } from "./qualification";
 import { buildScenario, type Scenario } from "./scenario";
+
+export const RELEASE_GATE_COUNT = 8;
+
+export interface AssuranceApprovalContext {
+  approval?: Approval | null;
+  approvalCurrent: boolean;
+}
 
 export type FindingSeverity = "blocker" | "warning" | "info";
 
@@ -65,6 +73,7 @@ export function buildAssurance(
   workspace: Workspace,
   report: SynthesisReport,
   candidateId: string | null,
+  approvalContext?: AssuranceApprovalContext,
 ): AssuranceReport {
   const findings: Finding[] = [];
   const scenario = buildScenario(workspace);
@@ -233,6 +242,9 @@ export function buildAssurance(
   const blockers = findings.filter((finding) => finding.severity === "blocker").length;
   const warnings = findings.filter((finding) => finding.severity === "warning").length;
 
+  const approvalCurrent = approvalContext?.approvalCurrent ?? false;
+  const approval = approvalContext?.approval ?? null;
+
   const gates: Gate[] = [
     {
       id: "models-clean",
@@ -284,6 +296,18 @@ export function buildAssurance(
         ? `${qualification.rulesChecked} rules and ${qualification.properties.length} algorithm properties pass (${qualification.qualificationVersion}).`
         : qualification.blockedReasons.join(" "),
       status: qualification.qualified ? "pass" : "fail",
+    },
+    {
+      id: "reviewer-approval",
+      label: "A reviewer approved this exact design",
+      detail: approvalCurrent
+        ? approval
+          ? `${approval.candidateName} approved ${new Date(approval.approvedAt).toLocaleString()}.`
+          : "Current reviewer approval recorded for this design."
+        : approval
+          ? "The models changed after approval, so the approval no longer applies. Review and approve again."
+          : "Approve a design in the synthesis review before releasing.",
+      status: approvalCurrent ? "pass" : "fail",
     },
   ];
 

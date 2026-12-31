@@ -152,7 +152,7 @@ describe("semantic multi-target code generation", () => {
     const workspace = linkWorkspace(example.files.map((file) => ({ ...file })));
     const report = synthesize(workspace);
     const candidate = report.candidates[0]!;
-    const assurance = buildAssurance(workspace, report, candidate.id);
+    const assurance = buildAssurance(workspace, report, candidate.id, { approvalCurrent: true });
     const codegen = generateCode(workspace, candidate, "ros2-python");
 
     const release = buildRelease(workspace, report, assurance, "1.0.0", {
@@ -184,7 +184,7 @@ describe("semantic multi-target code generation", () => {
     const workspace = linkWorkspace(example.files.map((file) => ({ ...file })));
     const report = synthesize(workspace);
     const candidate = report.candidates[0]!;
-    const assurance = buildAssurance(workspace, report, candidate.id);
+    const assurance = buildAssurance(workspace, report, candidate.id, { approvalCurrent: true });
     const codegen = generateCode(workspace, candidate, "ros2-python");
     const invalidCodegen = {
       ...codegen,

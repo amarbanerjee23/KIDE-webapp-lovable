@@ -1,22 +1,78 @@
 import { describe, expect, it } from "vitest";
 import { linkWorkspace, SAMPLE_WORKSPACE } from "@/lib/dsl";
 import { synthesize } from "./synthesis";
-import { buildAssurance } from "./assurance";
+import { buildAssurance, RELEASE_GATE_COUNT } from "./assurance";
 import { buildRelease } from "./release";
 import { buildCatalogue } from "./catalogue";
 import { sha256 } from "./sha256";
-import { approvalFingerprint } from "./approval-store";
+import { approvalFingerprint, type Approval } from "./approval-store";
 import type { GraphSynthesisInputEvidence } from "./graph-synthesis-promotion";
 
 const workspace = () => linkWorkspace(SAMPLE_WORKSPACE.map((f) => ({ ...f })));
 
 describe("assurance", () => {
-  it("passes every gate for the reference workspace", () => {
+  it("reports 7/8 gates passing and blocks release when unapproved", () => {
     const ws = workspace();
     const assurance = buildAssurance(ws, synthesize(ws), null);
     expect(assurance.blockers).toBe(0);
+    expect(assurance.gates).toHaveLength(RELEASE_GATE_COUNT);
+    expect(assurance.gates.filter((gate) => gate.status === "pass")).toHaveLength(
+      RELEASE_GATE_COUNT - 1,
+    );
+    expect(assurance.releasable).toBe(false);
+    const approvalGate = assurance.gates.find((gate) => gate.id === "reviewer-approval");
+    expect(approvalGate).toMatchObject({
+      label: "A reviewer approved this exact design",
+      status: "fail",
+      detail: "Approve a design in the synthesis review before releasing.",
+    });
+  });
+
+  it("passes all 8 gates and marks release ready when reviewer approval is current", () => {
+    const ws = workspace();
+    const report = synthesize(ws);
+    const candidate = report.candidates[0]!;
+    const approval: Approval = {
+      candidateId: candidate.id,
+      candidateName: candidate.name,
+      fingerprint: approvalFingerprint(candidate.generatedMnc),
+      approvedAt: "2026-10-03T00:00:00.000Z",
+    };
+    const assurance = buildAssurance(ws, report, candidate.id, {
+      approval,
+      approvalCurrent: true,
+    });
+    expect(assurance.blockers).toBe(0);
+    expect(assurance.gates).toHaveLength(RELEASE_GATE_COUNT);
     expect(assurance.releasable).toBe(true);
     expect(assurance.gates.every((gate) => gate.status === "pass")).toBe(true);
+    const approvalGate = assurance.gates.find((gate) => gate.id === "reviewer-approval");
+    expect(approvalGate?.detail).toContain(candidate.name);
+  });
+
+  it("invalidates gate 8 when an existing approval is stale", () => {
+    const ws = workspace();
+    const report = synthesize(ws);
+    const candidate = report.candidates[0]!;
+    const staleApproval: Approval = {
+      candidateId: candidate.id,
+      candidateName: candidate.name,
+      fingerprint: "0".repeat(64),
+      approvedAt: "2026-10-03T00:00:00.000Z",
+    };
+    const assurance = buildAssurance(ws, report, candidate.id, {
+      approval: staleApproval,
+      approvalCurrent: false,
+    });
+    expect(assurance.releasable).toBe(false);
+    expect(assurance.gates.filter((gate) => gate.status === "pass")).toHaveLength(
+      RELEASE_GATE_COUNT - 1,
+    );
+    expect(assurance.gates.find((gate) => gate.id === "reviewer-approval")).toMatchObject({
+      status: "fail",
+      detail:
+        "The models changed after approval, so the approval no longer applies. Review and approve again.",
+    });
   });
 
   it("traces every workflow step to a control node", () => {
@@ -41,13 +97,43 @@ describe("release", () => {
   it("produces a deterministic checksummed bundle", () => {
     const ws = workspace();
     const report = synthesize(ws);
-    const assurance = buildAssurance(ws, report, null);
-    const a = buildRelease(ws, report, assurance, "1.0.0");
-    const b = buildRelease(ws, report, assurance, "1.0.0");
+    const assurance = buildAssurance(ws, report, null, { approvalCurrent: true });
+    const a = buildRelease(ws, report, assurance, "1.0.0", { approvalCurrent: true });
+    const b = buildRelease(ws, report, assurance, "1.0.0", { approvalCurrent: true });
     expect(a.manifestHash).toBe(b.manifestHash);
     expect(a.manifestHash).toHaveLength(64);
     expect(a.releasable).toBe(true);
+    expect(a.blockedBy).toEqual([]);
     expect(a.artifacts.length).toBeGreaterThan(SAMPLE_WORKSPACE.length);
+  });
+
+  it("deduplicates reviewer approval blockers and reports semantic version blockers only when invalid", () => {
+    const ws = workspace();
+    const report = synthesize(ws);
+
+    const unapprovedAssurance = buildAssurance(ws, report, null, { approvalCurrent: false });
+    const unapprovedValidVersion = buildRelease(ws, report, unapprovedAssurance, "1.0.0", {
+      approvalCurrent: false,
+    });
+    expect(unapprovedValidVersion.releasable).toBe(false);
+    expect(unapprovedValidVersion.blockedBy).toEqual(["A reviewer approved this exact design"]);
+
+    const approvedAssurance = buildAssurance(ws, report, null, { approvalCurrent: true });
+    const approvedInvalidVersion = buildRelease(ws, report, approvedAssurance, "not-semver", {
+      approvalCurrent: true,
+    });
+    expect(approvedInvalidVersion.releasable).toBe(false);
+    expect(approvedInvalidVersion.blockedBy).toEqual(["Valid semantic release version"]);
+
+    const legacyAssurance = {
+      ...approvedAssurance,
+      gates: approvedAssurance.gates.filter((gate) => gate.id !== "reviewer-approval"),
+    };
+    const legacyBlocked = buildRelease(ws, report, legacyAssurance, "1.0.0", {
+      approvalCurrent: false,
+    });
+    expect(legacyBlocked.releasable).toBe(false);
+    expect(legacyBlocked.blockedBy).toEqual(["Current reviewer approval"]);
   });
 
   it("checksums promoted graph inputs, candidate and approval fingerprints into the release manifest", () => {

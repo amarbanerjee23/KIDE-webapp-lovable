@@ -11,7 +11,7 @@ import {
   approvalIsCurrentForSynthesisContext,
   type Approval,
 } from "./approval-store";
-import { buildAssurance } from "./assurance";
+import { buildAssurance, RELEASE_GATE_COUNT } from "./assurance";
 import { qualify } from "./qualification";
 import { buildRelease, isValidReleaseVersion } from "./release";
 import { sha256 } from "./sha256";
@@ -97,8 +97,16 @@ describe("release-hardening example matrix", () => {
         const report = synthesize(workspace);
         const candidate = report.candidates[0]!;
         const qualification = qualify(workspace, report);
-        const assurance = buildAssurance(workspace, report, candidate.id);
         const approvalHash = approvalFingerprint(candidate.generatedMnc);
+        const assurance = buildAssurance(workspace, report, candidate.id, {
+          approval: {
+            candidateId: candidate.id,
+            candidateName: candidate.name,
+            fingerprint: approvalHash,
+            approvedAt: "2026-10-03T00:00:00.000Z",
+          },
+          approvalCurrent: true,
+        });
         const bundle = buildRelease(workspace, report, assurance, "1.0.0", {
           approvalFingerprint: approvalHash,
           approvalCurrent: true,
@@ -109,6 +117,7 @@ describe("release-hardening example matrix", () => {
         expect(qualification.propertiesFailed).toBe(0);
         expect(assurance.blockers).toBe(0);
         expect(assurance.tracedPercent).toBe(100);
+        expect(assurance.gates).toHaveLength(RELEASE_GATE_COUNT);
         expect(assurance.gates.every((gate) => gate.status === "pass")).toBe(true);
         expect(bundle.releasable).toBe(true);
         expect(bundle.blockedBy).toEqual([]);
@@ -241,9 +250,28 @@ describe("release-hardening mutation and fail-closed matrix", () => {
     )!;
 
     expect(changedCandidate.generatedMnc).not.toBe(originalCandidate.generatedMnc);
-    expect(
-      approvalIsCurrentForSynthesisContext(approval, changedCandidate.generatedMnc, null),
-    ).toBe(false);
+    const staleApprovalCurrent = approvalIsCurrentForSynthesisContext(
+      approval,
+      changedCandidate.generatedMnc,
+      null,
+    );
+    expect(staleApprovalCurrent).toBe(false);
+
+    const staleAssurance = buildAssurance(changed, changedReport, changedCandidate.id, {
+      approval,
+      approvalCurrent: staleApprovalCurrent,
+    });
+    expect(staleAssurance.releasable).toBe(false);
+    expect(staleAssurance.gates).toHaveLength(RELEASE_GATE_COUNT);
+    expect(staleAssurance.gates.filter((gate) => gate.status === "pass")).toHaveLength(
+      RELEASE_GATE_COUNT - 1,
+    );
+    const staleBundle = buildRelease(changed, changedReport, staleAssurance, "1.0.0", {
+      approvalFingerprint: approval.fingerprint,
+      approvalCurrent: staleApprovalCurrent,
+    });
+    expect(staleBundle.releasable).toBe(false);
+    expect(staleBundle.blockedBy).toEqual(["A reviewer approved this exact design"]);
   });
 
   it("produces byte-stable release identity from equivalent cloned inputs", () => {
@@ -305,7 +333,22 @@ describe("release version correctness and export safety", () => {
     const workspace = linked(baseline);
     const report = synthesize(workspace);
     const selected = report.candidates[0]!;
-    const assurance = buildAssurance(workspace, report, selected.id);
+    const unapprovedAssurance = buildAssurance(workspace, report, selected.id, {
+      approvalCurrent: false,
+    });
+    expect(unapprovedAssurance.releasable).toBe(false);
+    expect(unapprovedAssurance.gates.filter((gate) => gate.status === "pass")).toHaveLength(
+      RELEASE_GATE_COUNT - 1,
+    );
+    const unapprovedValidVersion = buildRelease(workspace, report, unapprovedAssurance, "1.0.0", {
+      approvalCurrent: false,
+    });
+    expect(unapprovedValidVersion.releasable).toBe(false);
+    expect(unapprovedValidVersion.blockedBy).toEqual(["A reviewer approved this exact design"]);
+
+    const assurance = buildAssurance(workspace, report, selected.id, { approvalCurrent: true });
+    expect(assurance.releasable).toBe(true);
+    expect(assurance.gates).toHaveLength(RELEASE_GATE_COUNT);
     const valid = buildRelease(workspace, report, assurance, "1.2.3-rc.1", {
       approvalCurrent: true,
     });
@@ -317,13 +360,13 @@ describe("release version correctness and export safety", () => {
         approvalCurrent: true,
       });
       expect(invalid.releasable).toBe(false);
-      expect(invalid.blockedBy).toContain("Valid semantic release version");
+      expect(invalid.blockedBy).toEqual(["Valid semantic release version"]);
       const manifest = JSON.parse(invalid.manifest) as {
         releasable: boolean;
         blockedBy: string[];
       };
       expect(manifest.releasable).toBe(false);
-      expect(manifest.blockedBy).toContain("Valid semantic release version");
+      expect(manifest.blockedBy).toEqual(["Valid semantic release version"]);
       expect(invalid.manifestHash).toBe(sha256(invalid.manifest));
     }
   });

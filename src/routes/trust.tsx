@@ -6,7 +6,7 @@ import { EngineeringBackButton } from "@/components/kide/EngineeringBackButton";
 import { buildAssurance, type Finding } from "@/lib/kide/assurance";
 import { synthesize } from "@/lib/kide/synthesis";
 import { linkFrom, useWorkspaceSources } from "@/lib/kide/workspace-store";
-import { useApprovalState } from "@/lib/kide/approval-store";
+import { approvalIsCurrentForSynthesisContext, useApprovalState } from "@/lib/kide/approval-store";
 
 const title = "Trust Centre — KIDE";
 const description =
@@ -34,13 +34,21 @@ const severityStyle: Record<Finding["severity"], string> = {
 
 function TrustCentre() {
   const sources = useWorkspaceSources();
-  const { selectedId } = useApprovalState();
+  const { selectedId, approval } = useApprovalState();
   const [area, setArea] = useState<"all" | Finding["area"]>("all");
 
   const assurance = useMemo(() => {
     const workspace = linkFrom(sources);
-    return buildAssurance(workspace, synthesize(workspace), selectedId);
-  }, [sources, selectedId]);
+    const report = synthesize(workspace);
+    const candidate =
+      report.candidates.find((entry) => entry.id === selectedId) ?? report.candidates[0] ?? null;
+    const approvalCurrent = approvalIsCurrentForSynthesisContext(
+      approval,
+      candidate?.generatedMnc ?? null,
+      null,
+    );
+    return buildAssurance(workspace, report, selectedId, { approval, approvalCurrent });
+  }, [sources, selectedId, approval]);
 
   const findings = assurance.findings.filter((finding) => area === "all" || finding.area === area);
 

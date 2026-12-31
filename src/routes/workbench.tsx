@@ -15,7 +15,7 @@ import {
 import { WorkspaceHeader } from "@/components/kide/WorkspaceHeader";
 import { useActiveProjectDetails } from "@/components/kide/useActiveProjectDetails";
 import { Button } from "@/components/ui/button";
-import { useApprovalState } from "@/lib/kide/approval-store";
+import { approvalIsCurrentForSynthesisContext, useApprovalState } from "@/lib/kide/approval-store";
 import { buildAssurance } from "@/lib/kide/assurance";
 import { buildCatalogue } from "@/lib/kide/catalogue";
 import { synthesize } from "@/lib/kide/synthesis";
@@ -47,10 +47,22 @@ function KideWorkbench() {
   const workspace = useMemo(() => linkFrom(sources), [sources]);
   const catalogue = useMemo(() => buildCatalogue(workspace), [workspace]);
   const synthesis = useMemo(() => synthesize(workspace), [workspace]);
-  const approval = useApprovalState();
+  const { selectedId, approval } = useApprovalState();
+  const selectedCandidate = useMemo(
+    () =>
+      synthesis.candidates.find((entry) => entry.id === selectedId) ??
+      synthesis.candidates[0] ??
+      null,
+    [synthesis.candidates, selectedId],
+  );
+  const approvalCurrent = useMemo(
+    () =>
+      approvalIsCurrentForSynthesisContext(approval, selectedCandidate?.generatedMnc ?? null, null),
+    [approval, selectedCandidate?.generatedMnc],
+  );
   const assurance = useMemo(
-    () => buildAssurance(workspace, synthesis, approval.selectedId),
-    [workspace, synthesis, approval.selectedId],
+    () => buildAssurance(workspace, synthesis, selectedId, { approval, approvalCurrent }),
+    [workspace, synthesis, selectedId, approval, approvalCurrent],
   );
 
   const errors = workspace.files.reduce(

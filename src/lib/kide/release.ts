@@ -173,7 +173,10 @@ export function buildRelease(
   if (!isValidReleaseVersion(version)) {
     blockedBy.push("Valid semantic release version");
   }
-  if (evidenceContext?.approvalCurrent === false) {
+  const hasFailedApprovalGate = assurance.gates.some(
+    (gate) => gate.id === "reviewer-approval" && gate.status === "fail",
+  );
+  if (evidenceContext?.approvalCurrent === false && !hasFailedApprovalGate) {
     blockedBy.push("Current reviewer approval");
   }
   if ((evidenceContext?.codegenBundles ?? []).some((bundle) => !bundle.validation.ready)) {

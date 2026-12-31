@@ -95,7 +95,7 @@ describe("graph synthesis production approval safety", () => {
   it("marks a release bundle blocked when current approval validation fails", () => {
     const workspace = linkWorkspace(SAMPLE_WORKSPACE.map((file) => ({ ...file })));
     const report = synthesize(workspace);
-    const assurance = buildAssurance(workspace, report, null);
+    const assurance = buildAssurance(workspace, report, null, { approvalCurrent: false });
     const bundle = buildRelease(workspace, report, assurance, "1.0.0", {
       graphSynthesisInputs: evidence(),
       approvalFingerprint: "approval",
@@ -103,7 +103,8 @@ describe("graph synthesis production approval safety", () => {
     });
 
     expect(bundle.releasable).toBe(false);
-    expect(bundle.blockedBy).toContain("Current reviewer approval");
-    expect(bundle.manifest).toContain("Current reviewer approval");
+    expect(bundle.blockedBy).toContain("A reviewer approved this exact design");
+    expect(bundle.blockedBy).not.toContain("Current reviewer approval");
+    expect(bundle.manifest).toContain("A reviewer approved this exact design");
   });
 });
