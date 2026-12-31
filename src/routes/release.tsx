@@ -9,6 +9,10 @@ import { buildAssurance } from "@/lib/kide/assurance";
 import { buildRelease, isValidReleaseVersion } from "@/lib/kide/release";
 import { CODEGEN_TARGETS, generateCode, targetLabel, type CodegenTarget } from "@/lib/kide/codegen";
 import { synthesize } from "@/lib/kide/synthesis";
+import {
+  useEngineeringWorkspaceReadiness,
+  workspaceReadinessSubtitle,
+} from "@/lib/kide/workspace-readiness";
 import { linkFrom, useWorkspaceSources } from "@/lib/kide/workspace-store";
 import { approvalIsCurrentForSynthesisContext, useApprovalState } from "@/lib/kide/approval-store";
 import {
@@ -41,6 +45,8 @@ export const Route = createFileRoute("/release")({
 });
 
 function ReleaseCentre() {
+  const readiness = useEngineeringWorkspaceReadiness();
+  const workspaceReady = readiness.status === "ready";
   const sources = useWorkspaceSources();
   const { selectedId, approval } = useApprovalState();
   const [version, setVersion] = useState("1.0.0");
@@ -219,7 +225,9 @@ function ReleaseCentre() {
         <div>
           <h1 className="text-sm font-semibold">Release centre</h1>
           <p className="text-[10px] text-muted-foreground">
-            {bundle.design ? `Design ${bundle.design}` : "No design selected"} · {bundle.generator}
+            {workspaceReady
+              ? `${bundle.design ? `Design ${bundle.design}` : "No design selected"} · ${bundle.generator}`
+              : workspaceReadinessSubtitle(readiness.status)}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full">

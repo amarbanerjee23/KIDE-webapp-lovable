@@ -12,6 +12,7 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
+import { EngineeringWorkspaceGuard } from "@/components/kide/EngineeringWorkspaceGuard";
 import { WorkspaceHeader } from "@/components/kide/WorkspaceHeader";
 import { useActiveProjectDetails } from "@/components/kide/useActiveProjectDetails";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import { useApprovalState } from "@/lib/kide/approval-store";
 import { buildAssurance } from "@/lib/kide/assurance";
 import { buildCatalogue } from "@/lib/kide/catalogue";
 import { synthesize } from "@/lib/kide/synthesis";
-import { useWorkspaceAccess } from "@/lib/kide/workspace-access";
+import { useEngineeringWorkspaceReadiness } from "@/lib/kide/workspace-readiness";
 import { linkFrom, useWorkspaceSources } from "@/lib/kide/workspace-store";
 
 const title = "Engineering workbench — KIDE";
@@ -42,7 +43,7 @@ export const Route = createFileRoute("/workbench")({
 
 function KideWorkbench() {
   const projectContext = useActiveProjectDetails();
-  const workspaceAccess = useWorkspaceAccess();
+  const readiness = useEngineeringWorkspaceReadiness();
   const sources = useWorkspaceSources();
   const workspace = useMemo(() => linkFrom(sources), [sources]);
   const catalogue = useMemo(() => buildCatalogue(workspace), [workspace]);
@@ -82,8 +83,8 @@ function KideWorkbench() {
   const hasProject = Boolean(projectContext.details);
   const workspaceReady =
     hasProject &&
-    workspaceAccess.status === "ready" &&
-    workspaceAccess.projectId === projectContext.details?.projectId;
+    readiness.status === "ready" &&
+    readiness.projectId === projectContext.details?.projectId;
 
   const flow = [
     {
@@ -218,7 +219,7 @@ function KideWorkbench() {
                 <Button asChild variant="outline" size="sm">
                   <Link to="/designer">Activity designer</Link>
                 </Button>
-                {synthesis.ready ? (
+                {workspaceReady && synthesis.ready ? (
                   <Button asChild size="sm">
                     <Link to="/synthesis">
                       <Sparkles />
@@ -234,199 +235,200 @@ function KideWorkbench() {
               </div>
             </section>
 
-            {workspaceAccess.status === "loading" ? (
-              <div className="mt-5 rounded-md border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
-                Loading the saved project workspace…
-              </div>
-            ) : null}
+            <div className="mt-6">
+              <EngineeringWorkspaceGuard>
+                {workspaceReady && !readiness.canEdit ? (
+                  <div className="mb-5 rounded-md border border-border bg-secondary/40 px-4 py-3 text-sm">
+                    This project is read-only for your current organization role. You can inspect
+                    models and evidence, but edits will not be saved.
+                  </div>
+                ) : null}
 
-            {workspaceReady && !workspaceAccess.canEdit ? (
-              <div className="mt-5 rounded-md border border-border bg-secondary/40 px-4 py-3 text-sm">
-                This project is read-only for your current organization role. You can inspect models
-                and evidence, but edits will not be saved.
-              </div>
-            ) : null}
+                <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <Metric
+                    label="Model health"
+                    value={
+                      workspace.files.length === 0 ? "Empty" : errors === 0 ? "Valid" : "Blocked"
+                    }
+                    note={`${errors} errors · ${warnings} warnings`}
+                    tone={workspace.files.length > 0 && errors === 0 ? "good" : "warn"}
+                  />
+                  <Metric
+                    label="Capabilities"
+                    value={`${catalogue.eligibleCount}/${catalogue.capabilities.length}`}
+                    note="eligible / authored"
+                    tone={catalogue.eligibleCount > 0 ? "good" : "neutral"}
+                  />
+                  <Metric
+                    label="Workflow"
+                    value={`${workflowSummary.activities}`}
+                    note={`activities across ${workflowSummary.diagrams} workflow${workflowSummary.diagrams === 1 ? "" : "s"}`}
+                    tone={workflowSummary.activities > 0 ? "good" : "neutral"}
+                  />
+                  <Metric
+                    label="Assurance"
+                    value={`${gatesPassed}/${assurance.gates.length}`}
+                    note="release gates passed"
+                    tone={assurance.releasable ? "good" : "warn"}
+                  />
+                </section>
 
-            <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Metric
-                label="Model health"
-                value={workspace.files.length === 0 ? "Empty" : errors === 0 ? "Valid" : "Blocked"}
-                note={`${errors} errors · ${warnings} warnings`}
-                tone={workspace.files.length > 0 && errors === 0 ? "good" : "warn"}
-              />
-              <Metric
-                label="Capabilities"
-                value={`${catalogue.eligibleCount}/${catalogue.capabilities.length}`}
-                note="eligible / authored"
-                tone={catalogue.eligibleCount > 0 ? "good" : "neutral"}
-              />
-              <Metric
-                label="Workflow"
-                value={`${workflowSummary.activities}`}
-                note={`activities across ${workflowSummary.diagrams} workflow${workflowSummary.diagrams === 1 ? "" : "s"}`}
-                tone={workflowSummary.activities > 0 ? "good" : "neutral"}
-              />
-              <Metric
-                label="Assurance"
-                value={`${gatesPassed}/${assurance.gates.length}`}
-                note="release gates passed"
-                tone={assurance.releasable ? "good" : "warn"}
-              />
-            </section>
-
-            <section className="mt-8">
-              <div>
-                <h2 className="text-sm font-semibold">Engineering flow</h2>
-                <p className="text-xs text-muted-foreground">
-                  Every status below is computed from the active project's saved workspace.
-                </p>
-              </div>
-              <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                {flow.map((item) => (
-                  <FlowCard key={item.label} {...item} />
-                ))}
-              </div>
-            </section>
-
-            <section className="mt-8 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-              <div className="rounded-lg border border-border bg-card">
-                <header className="flex items-center justify-between border-b border-border px-4 py-3">
+                <section className="mt-8">
                   <div>
-                    <h2 className="text-sm font-semibold">Project model files</h2>
-                    <p className="text-[11px] text-muted-foreground">
-                      Only files actually stored in this project's working copy are listed.
+                    <h2 className="text-sm font-semibold">Engineering flow</h2>
+                    <p className="text-xs text-muted-foreground">
+                      Every status below is computed from the active project's saved workspace.
                     </p>
                   </div>
-                  <Button asChild variant="ghost" size="sm" className="text-xs">
-                    <Link to="/models">Open editor</Link>
-                  </Button>
-                </header>
-                {workspace.files.length === 0 ? (
-                  <div className="p-6 text-center">
-                    <p className="text-sm font-medium">No model files yet</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Create a model or explicitly load a reference example from Model languages.
-                    </p>
-                    <Button asChild variant="outline" size="sm" className="mt-4">
-                      <Link to="/models">Create first model</Link>
+                  <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                    {flow.map((item) => (
+                      <FlowCard key={item.label} {...item} />
+                    ))}
+                  </div>
+                </section>
+
+                <section className="mt-8 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
+                  <div className="rounded-lg border border-border bg-card">
+                    <header className="flex items-center justify-between border-b border-border px-4 py-3">
+                      <div>
+                        <h2 className="text-sm font-semibold">Project model files</h2>
+                        <p className="text-[11px] text-muted-foreground">
+                          Only files actually stored in this project's working copy are listed.
+                        </p>
+                      </div>
+                      <Button asChild variant="ghost" size="sm" className="text-xs">
+                        <Link to="/models">Open editor</Link>
+                      </Button>
+                    </header>
+                    {workspace.files.length === 0 ? (
+                      <div className="p-6 text-center">
+                        <p className="text-sm font-medium">No model files yet</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Create a model or explicitly load a reference example from Model
+                          languages.
+                        </p>
+                        <Button asChild variant="outline" size="sm" className="mt-4">
+                          <Link to="/models">Create first model</Link>
+                        </Button>
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-border">
+                        {workspace.files.map((file) => {
+                          const fileErrors = file.diagnostics.filter(
+                            (diagnostic) => diagnostic.severity === "error",
+                          ).length;
+                          const fileWarnings = file.diagnostics.filter(
+                            (diagnostic) => diagnostic.severity === "warning",
+                          ).length;
+                          return (
+                            <li key={file.path}>
+                              <Link
+                                to="/models"
+                                hash={file.path}
+                                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40"
+                              >
+                                <FileCode2 className="size-4 shrink-0 text-capability" />
+                                <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                                  {file.path}
+                                </span>
+                                {fileErrors > 0 ? (
+                                  <span className="text-[10px] text-destructive">
+                                    {fileErrors} error{fileErrors === 1 ? "" : "s"}
+                                  </span>
+                                ) : fileWarnings > 0 ? (
+                                  <span className="text-[10px] text-warning">
+                                    {fileWarnings} warning{fileWarnings === 1 ? "" : "s"}
+                                  </span>
+                                ) : (
+                                  <span className="flex items-center gap-1 text-[10px] text-primary">
+                                    <Check className="size-3" />
+                                    valid
+                                  </span>
+                                )}
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-border bg-card">
+                    <header className="flex items-center justify-between border-b border-border px-4 py-3">
+                      <div>
+                        <h2 className="text-sm font-semibold">Capability readiness</h2>
+                        <p className="text-[11px] text-muted-foreground">
+                          Authored capabilities and the interfaces that back them.
+                        </p>
+                      </div>
+                      <Button asChild variant="ghost" size="sm" className="text-xs">
+                        <Link to="/catalogue">Open catalogue</Link>
+                      </Button>
+                    </header>
+                    {catalogue.capabilities.length === 0 ? (
+                      <p className="p-6 text-center text-xs text-muted-foreground">
+                        No authored capabilities are available yet.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-border">
+                        {catalogue.capabilities.slice(0, 6).map((capability) => (
+                          <li key={capability.name} className="px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <Box className="size-3.5 text-capability" />
+                              <span className="min-w-0 flex-1 truncate text-xs font-medium">
+                                {capability.name}
+                              </span>
+                              <span
+                                className={
+                                  capability.eligible
+                                    ? "text-[10px] text-primary"
+                                    : "text-[10px] text-warning"
+                                }
+                              >
+                                {capability.eligible ? "usable" : "needs attention"}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[10px] text-muted-foreground">
+                              {capability.componentInterface
+                                ? `Interface: ${capability.componentInterface}`
+                                : "No component interface bound"}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </section>
+
+                <section className="mt-8 rounded-lg border border-border bg-card p-4">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="size-4 text-primary" />
+                    <h2 className="text-sm font-semibold">Assurance gates</h2>
+                    <Button asChild variant="link" size="sm" className="ml-auto h-auto p-0 text-xs">
+                      <Link to="/trust">Open trust centre →</Link>
                     </Button>
                   </div>
-                ) : (
-                  <ul className="divide-y divide-border">
-                    {workspace.files.map((file) => {
-                      const fileErrors = file.diagnostics.filter(
-                        (diagnostic) => diagnostic.severity === "error",
-                      ).length;
-                      const fileWarnings = file.diagnostics.filter(
-                        (diagnostic) => diagnostic.severity === "warning",
-                      ).length;
-                      return (
-                        <li key={file.path}>
-                          <Link
-                            to="/models"
-                            hash={file.path}
-                            className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary/40"
-                          >
-                            <FileCode2 className="size-4 shrink-0 text-capability" />
-                            <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                              {file.path}
-                            </span>
-                            {fileErrors > 0 ? (
-                              <span className="text-[10px] text-destructive">
-                                {fileErrors} error{fileErrors === 1 ? "" : "s"}
-                              </span>
-                            ) : fileWarnings > 0 ? (
-                              <span className="text-[10px] text-warning">
-                                {fileWarnings} warning{fileWarnings === 1 ? "" : "s"}
-                              </span>
-                            ) : (
-                              <span className="flex items-center gap-1 text-[10px] text-primary">
-                                <Check className="size-3" />
-                                valid
-                              </span>
-                            )}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-
-              <div className="rounded-lg border border-border bg-card">
-                <header className="flex items-center justify-between border-b border-border px-4 py-3">
-                  <div>
-                    <h2 className="text-sm font-semibold">Capability readiness</h2>
-                    <p className="text-[11px] text-muted-foreground">
-                      Authored capabilities and the interfaces that back them.
-                    </p>
-                  </div>
-                  <Button asChild variant="ghost" size="sm" className="text-xs">
-                    <Link to="/catalogue">Open catalogue</Link>
-                  </Button>
-                </header>
-                {catalogue.capabilities.length === 0 ? (
-                  <p className="p-6 text-center text-xs text-muted-foreground">
-                    No authored capabilities are available yet.
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-border">
-                    {catalogue.capabilities.slice(0, 6).map((capability) => (
-                      <li key={capability.name} className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <Box className="size-3.5 text-capability" />
-                          <span className="min-w-0 flex-1 truncate text-xs font-medium">
-                            {capability.name}
-                          </span>
-                          <span
-                            className={
-                              capability.eligible
-                                ? "text-[10px] text-primary"
-                                : "text-[10px] text-warning"
-                            }
-                          >
-                            {capability.eligible ? "usable" : "needs attention"}
-                          </span>
+                  <div className="mt-3 grid gap-2 md:grid-cols-2">
+                    {assurance.gates.map((gate) => (
+                      <div
+                        key={gate.id}
+                        className="flex items-start gap-2 rounded-md border border-border p-3"
+                      >
+                        {gate.status === "pass" ? (
+                          <Check className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                        ) : (
+                          <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
+                        )}
+                        <div>
+                          <p className="text-xs font-medium">{gate.label}</p>
+                          <p className="mt-0.5 text-[10px] text-muted-foreground">{gate.detail}</p>
                         </div>
-                        <p className="mt-1 text-[10px] text-muted-foreground">
-                          {capability.componentInterface
-                            ? `Interface: ${capability.componentInterface}`
-                            : "No component interface bound"}
-                        </p>
-                      </li>
+                      </div>
                     ))}
-                  </ul>
-                )}
-              </div>
-            </section>
-
-            <section className="mt-8 rounded-lg border border-border bg-card p-4">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="size-4 text-primary" />
-                <h2 className="text-sm font-semibold">Assurance gates</h2>
-                <Button asChild variant="link" size="sm" className="ml-auto h-auto p-0 text-xs">
-                  <Link to="/trust">Open trust centre →</Link>
-                </Button>
-              </div>
-              <div className="mt-3 grid gap-2 md:grid-cols-2">
-                {assurance.gates.map((gate) => (
-                  <div
-                    key={gate.id}
-                    className="flex items-start gap-2 rounded-md border border-border p-3"
-                  >
-                    {gate.status === "pass" ? (
-                      <Check className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                    ) : (
-                      <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
-                    )}
-                    <div>
-                      <p className="text-xs font-medium">{gate.label}</p>
-                      <p className="mt-0.5 text-[10px] text-muted-foreground">{gate.detail}</p>
-                    </div>
                   </div>
-                ))}
-              </div>
-            </section>
+                </section>
+              </EngineeringWorkspaceGuard>
+            </div>
           </>
         )}
       </div>

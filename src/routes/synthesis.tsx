@@ -36,6 +36,10 @@ import {
 } from "@/lib/knowledge/knowledge.functions";
 import type { GraphSynthesisProductionPolicy } from "@/lib/knowledge/graph-synthesis-policy";
 import type { GlobalKnowledgeSnapshot } from "@/lib/knowledge/contracts";
+import {
+  useEngineeringWorkspaceReadiness,
+  workspaceReadinessSubtitle,
+} from "@/lib/kide/workspace-readiness";
 import { linkFrom, useWorkspaceSources } from "@/lib/kide/workspace-store";
 import { saveProjectReleaseApproval } from "@/lib/release-approval.functions";
 
@@ -59,6 +63,8 @@ export const Route = createFileRoute("/synthesis")({
 
 function SynthesisReview() {
   const activeProject = useActiveProject();
+  const readiness = useEngineeringWorkspaceReadiness();
+  const workspaceReady = readiness.status === "ready";
   const saveApproval = useServerFn(saveProjectReleaseApproval);
   const [approving, setApproving] = useState(false);
   const sources = useWorkspaceSources();
@@ -185,7 +191,9 @@ function SynthesisReview() {
         <div>
           <h1 className="text-sm font-semibold">Synthesis review</h1>
           <p className="text-[10px] text-muted-foreground">
-            {report.diagram ? `Workflow ${report.diagram}` : "No workflow"} · {report.generator}
+            {workspaceReady
+              ? `${report.diagram ? `Workflow ${report.diagram}` : "No workflow"} · ${report.generator}`
+              : workspaceReadinessSubtitle(readiness.status)}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full">
