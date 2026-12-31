@@ -1,6 +1,7 @@
 import { parseActivity } from "./activity";
 import { parseCapability } from "./capability";
 import { parseDml } from "./dml";
+import { parseKrl } from "./krl";
 import { parseMnc } from "./mnc";
 import { parseOperation } from "./operation";
 import type {
@@ -9,6 +10,7 @@ import type {
   DataPackageNode,
   Diagnostic,
   DslKind,
+  KnowledgeModelNode,
   MncModelNode,
   OperationDescriptionsNode,
   ParseResult,
@@ -16,7 +18,7 @@ import type {
 } from "./ast";
 
 export * from "./ast";
-export { parseActivity, parseCapability, parseDml, parseMnc, parseOperation };
+export { parseActivity, parseCapability, parseDml, parseKrl, parseMnc, parseOperation };
 export { tokenize } from "./lexer";
 
 export const DSL_LANGUAGES: {
@@ -55,6 +57,12 @@ export const DSL_LANGUAGES: {
     label: "Activity workflow",
     description: "Ordered activities, conditions and failure continuations.",
   },
+  {
+    kind: "krl",
+    extension: ".krl",
+    label: "Knowledge rules",
+    description: "Typed knowledge facts, queries, templates and generation target bindings.",
+  },
 ];
 
 /** Keywords per language, used for editor highlighting and completion. */
@@ -87,6 +95,30 @@ export const DSL_KEYWORDS: Record<DslKind, string[]> = {
     "time", "interruptedBy", "interrupts", "from", "if", "outcome", "is", "final", "result",
     "and", "or", "secs", "mins", "hrs", "days",
   ],
+  krl: [
+    "knowledge",
+    "namespace",
+    "fact",
+    "query",
+    "match",
+    "where",
+    "select",
+    "template",
+    "for",
+    "body",
+    "target",
+    "type",
+    "output",
+    "bind",
+    "string",
+    "integer",
+    "decimal",
+    "boolean",
+    "iri",
+    "literal",
+    "true",
+    "false",
+  ],
 };
 
 export function dslKindForPath(path: string): DslKind | null {
@@ -96,6 +128,7 @@ export function dslKindForPath(path: string): DslKind | null {
   if (lower.endsWith(".mncspec")) return "mncspec";
   if (lower.endsWith(".cap")) return "cap";
   if (lower.endsWith(".activity")) return "activity";
+  if (lower.endsWith(".krl")) return "krl";
   return null;
 }
 
@@ -111,6 +144,8 @@ export function parseDsl(kind: DslKind, source: string): ParseResult {
       return parseCapability(source);
     case "activity":
       return parseActivity(source);
+    case "krl":
+      return parseKrl(source);
   }
 }
 
@@ -144,6 +179,10 @@ const REF_KINDS: RefKind[] = [
   "dataModel", "parameter", "command", "event", "alarm", "dataPoint", "response",
   "operation", "capability", "activity", "activityDiagram", "interface", "controlNode",
   "operatingState", "interfaceItem", "outcomeItem",
+  "krlNamespace",
+  "krlQuery",
+  "krlTemplate",
+  "krlTarget",
 ];
 
 const REF_LABEL: Record<RefKind, string> = {
@@ -163,6 +202,10 @@ const REF_LABEL: Record<RefKind, string> = {
   operatingState: "operating state",
   interfaceItem: "interface item",
   outcomeItem: "capability outcome",
+  krlNamespace: "KRL namespace",
+  krlQuery: "KRL query",
+  krlTemplate: "KRL template",
+  krlTarget: "KRL target",
 };
 
 function emptySymbols(): Record<RefKind, Set<string>> {
@@ -250,6 +293,12 @@ export function linkWorkspace(files: WorkspaceFile[]): Workspace {
         for (const activity of diagram.activities) symbols.activity.add(activity.name);
         for (const result of diagram.results) symbols.parameter.add(result.name);
       }
+    } else if (ast.node === "KnowledgeModel") {
+      const model = ast as KnowledgeModelNode;
+      for (const ns of model.namespaces) symbols.krlNamespace.add(ns.name);
+      for (const query of model.queries) symbols.krlQuery.add(query.name);
+      for (const template of model.templates) symbols.krlTemplate.add(template.name);
+      for (const target of model.targets) symbols.krlTarget.add(target.name);
     }
   }
 
@@ -258,8 +307,18 @@ export function linkWorkspace(files: WorkspaceFile[]): Workspace {
     for (const reference of file.result.references) {
       const table = symbols[reference.kind];
       if (table.size === 0) continue; // nothing of this category modelled yet
-      const simple = reference.name.split(".").pop() ?? reference.name;
+      const simple = reference.name.split(/[.:]/).pop() ?? reference.name;
       if (table.has(reference.name) || table.has(simple)) continue;
+      if (
+        (reference.kind === "krlTemplate" || reference.kind === "krlQuery") &&
+        file.result.diagnostics.some(
+          (diagnostic) =>
+            diagnostic.offset === reference.offset &&
+            (diagnostic.code === "krl.unknown-template" || diagnostic.code === "krl.unknown-query"),
+        )
+      ) {
+        continue;
+      }
       file.diagnostics.push({
         severity: "error",
         message: `Unknown ${REF_LABEL[reference.kind]} '${reference.name}'. Declare it, import the model that defines it, or correct the name.`,

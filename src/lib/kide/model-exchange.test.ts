@@ -140,4 +140,32 @@ describe("verified model-set exchange", () => {
     unsupported.format = "other/999";
     expect(importModelSet(JSON.stringify(unsupported)).ok).toBe(false);
   });
+
+  it("round-trips workspaces containing .krl files and preserves SHA-256 checksums", () => {
+    const krlSource = `knowledge GoldenKrl {
+  namespace kide = "https://kide.dev/ontology/v1#";
+  fact kide:Camera kide:providesCapability iri "urn:kide:capability:Observe";
+}
+`;
+    const sources = {
+      ...custom,
+      "knowledge/golden.krl": krlSource,
+    };
+    const exported = exportModelSet(sources, "2026-10-10T00:00:00Z");
+    const krlEntry = exported.files.find((file) => file.path === "knowledge/golden.krl");
+    expect(krlEntry).toMatchObject({
+      path: "knowledge/golden.krl",
+      kind: "krl",
+      source: krlSource,
+      sha256: sha256(krlSource),
+    });
+
+    const imported = importModelSet(JSON.stringify(exported));
+    expect(imported).toMatchObject({
+      ok: true,
+      problems: [],
+      sources,
+      fileCount: 3,
+    });
+  });
 });
