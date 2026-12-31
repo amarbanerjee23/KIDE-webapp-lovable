@@ -48,7 +48,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out exact manually dispatched main commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -129,7 +129,7 @@ jobs:
           node scripts/release/verify-operations-approval.mjs             "operations-approval/release-operations-approval-${GITHUB_SHA}.json"             "$GITHUB_SHA" "$RELEASE_QUALIFICATION_RUN_ID" "$GITHUB_REPOSITORY"
 
       - name: Retain protected production approval artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-operations-approval-${{ github.sha }}-${{ inputs.qualification_run_id }}
           path: operations-approval/release-operations-approval-${{ github.sha }}.json

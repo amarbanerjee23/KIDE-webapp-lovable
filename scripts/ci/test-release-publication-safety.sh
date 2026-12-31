@@ -110,7 +110,7 @@ grep -q '^name: Production deployment qualification$' "$qualification_workflow" 
   fail "production qualification workflow must have a stable identity"
 grep -q 'id-token: write' "$qualification_workflow" ||
   fail "production qualification must use short-lived GCP workload identity"
-grep -q 'google-github-actions/auth@v3' "$qualification_workflow" ||
+grep -Eq 'google-github-actions/auth@[0-9a-f]{40}([[:space:]]|$)' "$qualification_workflow" ||
   fail "production qualification must authenticate through the GCP auth action"
 grep -q 'GCP_WORKLOAD_IDENTITY_PROVIDER' "$qualification_workflow" ||
   fail "production qualification must require workload identity configuration"
