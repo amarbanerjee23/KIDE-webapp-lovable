@@ -1,4 +1,4 @@
-import type { ActivityDiagramNode, ActivityNode } from "@/lib/dsl/ast";
+import type { ActivityDiagramNode, ActivityNode, UnitTime } from "@/lib/dsl/ast";
 
 export interface GraphNode {
   id: string;
@@ -30,7 +30,17 @@ const COLUMN_GAP = 110;
 const ROW_GAP = 48;
 
 /** Words that mark a branch as a failure or degraded path. */
-const FAILURE_HINTS = ["alarm", "fail", "error", "reject", "abort", "low", "fault", "degrad", "timeout"];
+const FAILURE_HINTS = [
+  "alarm",
+  "fail",
+  "error",
+  "reject",
+  "abort",
+  "low",
+  "fault",
+  "degrad",
+  "timeout",
+];
 
 export function isFailureOutcome(label: string): boolean {
   const lowered = label.toLowerCase();
@@ -38,8 +48,10 @@ export function isFailureOutcome(label: string): boolean {
 }
 
 function performerOf(activity: ActivityNode): Pick<GraphNode, "performer" | "performerKind"> {
-  if (activity.bindCapability) return { performer: activity.bindCapability, performerKind: "capability" };
-  if (activity.requiredCapability) return { performer: activity.requiredCapability, performerKind: "capability" };
+  if (activity.bindCapability)
+    return { performer: activity.bindCapability, performerKind: "capability" };
+  if (activity.requiredCapability)
+    return { performer: activity.requiredCapability, performerKind: "capability" };
   if (activity.requiresOperation.length > 0)
     return { performer: activity.requiresOperation.join(", "), performerKind: "operation" };
   if (activity.childActivityDiagram)
@@ -47,7 +59,9 @@ function performerOf(activity: ActivityNode): Pick<GraphNode, "performer" | "per
   return { performer: "not assigned", performerKind: "unbound" };
 }
 
-function outcomeLabel(condition: ActivityDiagramNode["activities"][number]["conditionalActivity"][number]): string {
+function outcomeLabel(
+  condition: ActivityDiagramNode["activities"][number]["conditionalActivity"][number],
+): string {
   const parts: string[] = [];
   for (const outcome of condition.outcomes) {
     if (outcome.capabilityOutcome) parts.push(outcome.capabilityOutcome);
@@ -67,7 +81,8 @@ export function buildGraph(
     return {
       id: activity.name,
       description: activity.description ?? "",
-      duration: activity.time !== undefined && activity.unit ? `${activity.time} ${activity.unit}` : "",
+      duration:
+        activity.time !== undefined && activity.unit ? `${activity.time} ${activity.unit}` : "",
       x: saved.x,
       y: saved.y,
       ...performerOf(activity),
@@ -260,4 +275,111 @@ export function disconnect(diagram: ActivityDiagramNode, edgeId: string): Activi
     );
   }
   return next;
+}
+
+export interface ActivityMetadataPatch {
+  description?: string;
+  time?: number | null;
+  unit?: UnitTime;
+  performer?: {
+    kind: "capability" | "operation" | "requiredCapability";
+    ref: string;
+    controls?: string[];
+  };
+}
+
+/** Update step description, duration, or performer binding. */
+export function updateActivityMetadata(
+  diagram: ActivityDiagramNode,
+  name: string,
+  patch: ActivityMetadataPatch,
+): ActivityDiagramNode {
+  const next = clone(diagram);
+  const target = next.activities.find((activity) => activity.name === name);
+  if (!target) return diagram;
+
+  if (patch.description !== undefined) {
+    const trimmed = patch.description.trim();
+    if (trimmed) target.description = trimmed;
+    else delete target.description;
+  }
+
+  if (patch.time !== undefined) {
+    if (patch.time === null || Number.isNaN(patch.time) || patch.time < 0) {
+      delete target.time;
+      delete target.unit;
+    } else {
+      target.time = patch.time;
+      target.unit = patch.unit ?? target.unit ?? "secs";
+    }
+  } else if (patch.unit !== undefined && target.time !== undefined) {
+    target.unit = patch.unit;
+  }
+
+  if (patch.performer) {
+    delete target.bindCapability;
+    delete target.requiredCapability;
+    delete target.childActivityDiagram;
+    target.requiresOperation = [];
+    target.useControlCapabilities = [];
+
+    if (patch.performer.kind === "capability") {
+      target.bindCapability = patch.performer.ref;
+      target.useControlCapabilities = patch.performer.controls ?? [];
+    } else if (patch.performer.kind === "requiredCapability") {
+      target.requiredCapability = patch.performer.ref;
+    } else {
+      target.requiresOperation = [patch.performer.ref];
+    }
+  }
+
+  return next;
+}
+
+/** Update the outcome label of an outgoing branch edge. */
+export function updateBranchOutcome(
+  diagram: ActivityDiagramNode,
+  edgeId: string,
+  nextOutcome: string,
+): ActivityDiagramNode {
+  const next = clone(diagram);
+  const trimmed = nextOutcome.trim();
+
+  for (const activity of next.activities) {
+    if (activity.nextActivity && `${activity.name}->${activity.nextActivity}` === edgeId) {
+      if (!trimmed) return diagram;
+      const target = activity.nextActivity;
+      delete activity.nextActivity;
+      activity.conditionalActivity.push({
+        node: "ConditionalActivity",
+        outcomes: [{ node: "Outcome", capabilityOutcome: trimmed, validations: [] }],
+        operators: [],
+        onTrueNextActivity: target,
+      });
+      return next;
+    }
+
+    const index = activity.conditionalActivity.findIndex(
+      (condition, idx) => `${activity.name}-c${idx}->${condition.onTrueNextActivity}` === edgeId,
+    );
+    if (index !== -1) {
+      const condition = activity.conditionalActivity[index]!;
+      if (!trimmed) {
+        if (activity.conditionalActivity.length === 1 && condition.onTrueNextActivity) {
+          activity.nextActivity = condition.onTrueNextActivity;
+          activity.conditionalActivity = [];
+          return next;
+        }
+        return diagram;
+      }
+      if (condition.outcomes.length === 0) {
+        condition.outcomes.push({ node: "Outcome", capabilityOutcome: trimmed, validations: [] });
+      } else {
+        condition.outcomes[0]!.capabilityOutcome = trimmed;
+      }
+      return next;
+    }
+  }
+
+  return diagram;
 }

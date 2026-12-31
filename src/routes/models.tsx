@@ -6,12 +6,14 @@ import {
   Check,
   CircleAlert,
   Download,
+  ExternalLink,
   FileCode2,
   Play,
   RotateCcw,
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
+import { FormEditor } from "@/components/kide/FormEditor";
 import { MonacoDslEditor } from "@/components/kide/MonacoDslEditor";
 import { WorkspaceFileActions } from "@/components/kide/WorkspaceFileActions";
 import { Button } from "@/components/ui/button";
@@ -91,6 +93,7 @@ function ModelLanguages() {
     ? requestedPath
     : (workspace.files[0]?.path ?? "");
   const [activePath, setActivePath] = useState(initialPath);
+  const [editorMode, setEditorMode] = useState<"form" | "source">("source");
   const [selectedExampleId, setSelectedExampleId] = useState(DEFAULT_EXAMPLE_WORKSPACE_ID);
   const [confirmExampleLoad, setConfirmExampleLoad] = useState(false);
   const selectedExample =
@@ -175,11 +178,26 @@ function ModelLanguages() {
 
   const activeFile = workspace.files.find((file) => file.path === activePath);
   const language = DSL_LANGUAGES.find((entry) => entry.kind === activeFile?.kind);
+  const supportsFormMode = activeFile?.kind === "cap" || activeFile?.kind === "activity";
+  const activeMode = supportsFormMode ? editorMode : "source";
   const accessReady =
     Boolean(activeProject) &&
     workspaceAccess.status === "ready" &&
     workspaceAccess.projectId === activeProject?.projectId;
   const canEdit = accessReady && workspaceAccess.canEdit;
+
+  const handleSourceChange = (next: string): boolean => {
+    if (!canEdit || !activeFile) return false;
+    try {
+      setSource(activeFile.path, next);
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update model.", {
+        id: "workspace-model-limit",
+      });
+      return false;
+    }
+  };
   const activeSaveState =
     activeProject && saveState.projectId === activeProject.projectId ? saveState : null;
   const saveLabel =
@@ -391,11 +409,56 @@ function ModelLanguages() {
         </aside>
 
         <section className="flex min-h-0 flex-col">
-          <div className="border-b border-border bg-card/80 px-4 py-2">
-            <p className="text-xs font-semibold">
-              {language?.label} · <span className="font-mono">{activePath}</span>
-            </p>
-            <p className="text-[11px] text-muted-foreground">{language?.description}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card/80 px-4 py-2">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold">
+                {language?.label} · <span className="font-mono text-primary">{activePath}</span>
+              </p>
+              <p className="text-[11px] text-muted-foreground">{language?.description}</p>
+            </div>
+            {supportsFormMode ? (
+              <div className="flex items-center gap-3">
+                <div
+                  role="tablist"
+                  aria-label="Editor mode"
+                  className="inline-flex rounded-lg border border-border bg-background p-0.5"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeMode === "form"}
+                    onClick={() => setEditorMode("form")}
+                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                      activeMode === "form"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Form
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeMode === "source"}
+                    onClick={() => setEditorMode("source")}
+                    className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                      activeMode === "source"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Source
+                  </button>
+                </div>
+                <Link
+                  to="/designer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
+                >
+                  <ExternalLink className="size-3.5" />
+                  <span>Open in Designer</span>
+                </Link>
+              </div>
+            ) : null}
           </div>
 
           <div className="min-h-0 flex-1">
@@ -469,6 +532,17 @@ function ModelLanguages() {
                   </Button>
                 </div>
               </div>
+            ) : activeFile &&
+              activeMode === "form" &&
+              (activeFile.kind === "cap" || activeFile.kind === "activity") ? (
+              <FormEditor
+                kind={activeFile.kind}
+                source={sources[activeFile.path] ?? ""}
+                workspace={workspace}
+                canEdit={canEdit}
+                onChange={handleSourceChange}
+                onSwitchToSource={() => setEditorMode("source")}
+              />
             ) : activeFile ? (
               <MonacoDslEditor
                 path={activeFile.path}
@@ -479,19 +553,7 @@ function ModelLanguages() {
                 getLanguageIndex={() => languageIndex}
                 workspaceFiles={editorFiles}
                 onOpenPath={setActivePath}
-                onChange={(next) => {
-                  if (!canEdit) return false;
-                  try {
-                    setSource(activeFile.path, next);
-                    return true;
-                  } catch (error) {
-                    toast.error(
-                      error instanceof Error ? error.message : "Could not update model.",
-                      { id: "workspace-model-limit" },
-                    );
-                    return false;
-                  }
-                }}
+                onChange={handleSourceChange}
                 readOnly={!canEdit}
               />
             ) : null}
