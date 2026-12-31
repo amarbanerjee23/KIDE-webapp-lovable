@@ -21,7 +21,7 @@ export function MonacoDslEditor(props: MonacoDslEditorProps) {
 
 function EditorSkeleton() {
   return (
-    <div className="flex h-full min-h-[320px] items-center justify-center bg-[#0E1117] text-xs text-muted-foreground">
+    <div className="flex h-full min-h-[320px] items-center justify-center bg-code-surface text-xs text-muted-foreground">
       <Loader2 className="mr-2 size-4 animate-spin" />
       Preparing editor…
     </div>

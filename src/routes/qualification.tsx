@@ -27,7 +27,7 @@ export const Route = createFileRoute("/qualification")({
 });
 
 function StatusIcon({ status }: { status: "pass" | "fail" | "not-applicable" }) {
-  if (status === "pass") return <CircleCheck className="size-4 shrink-0 text-emerald-400" />;
+  if (status === "pass") return <CircleCheck className="size-4 shrink-0 text-success" />;
   if (status === "fail") return <CircleAlert className="size-4 shrink-0 text-destructive" />;
   return <CircleSlash className="size-4 shrink-0 text-muted-foreground" />;
 }
@@ -65,12 +65,12 @@ function Qualification() {
           <section
             className={`flex items-start gap-3 rounded-lg border p-4 ${
               qualification.qualified
-                ? "border-emerald-500/40 bg-emerald-500/5"
+                ? "border-success/50 bg-success/10"
                 : "border-destructive/40 bg-destructive/5"
             }`}
           >
             <ShieldCheck
-              className={`mt-0.5 size-5 ${qualification.qualified ? "text-emerald-400" : "text-destructive"}`}
+              className={`mt-0.5 size-5 ${qualification.qualified ? "text-success" : "text-destructive"}`}
             />
             <div>
               <h2 className="text-sm font-semibold">
@@ -112,10 +112,8 @@ function Qualification() {
                         <h3 className="text-sm font-medium">{rule.title}</h3>
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground">{rule.detail}</p>
-                      <p className="mt-1 text-[11px] text-muted-foreground/80">{rule.rationale}</p>
-                      <p className="mt-1 text-[10px] italic text-muted-foreground/70">
-                        {rule.source}
-                      </p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">{rule.rationale}</p>
+                      <p className="mt-1 text-[10px] italic text-muted-foreground">{rule.source}</p>
                       {rule.elements.length > 0 ? (
                         <ul className="mt-1.5 flex flex-wrap gap-1">
                           {rule.elements.map((element) => (
@@ -161,7 +159,7 @@ function Qualification() {
                             : "derived variant"}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground/80">{entry.source}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">{entry.source}</p>
                       {entry.differences.length > 0 ? (
                         <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-destructive">
                           {entry.differences.map((difference) => (

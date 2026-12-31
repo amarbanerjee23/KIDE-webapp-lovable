@@ -359,7 +359,7 @@ function Designer() {
                     <CircleAlert className="mt-0.5 size-3 shrink-0" />
                     <span>
                       {item.message}
-                      <span className="block opacity-70">
+                      <span className="block">
                         line {item.line}:{item.column}
                       </span>
                     </span>
@@ -404,7 +404,7 @@ function Designer() {
                   edge.kind === "failure"
                     ? "text-destructive"
                     : edge.kind === "conditional"
-                      ? "text-amber-400"
+                      ? "text-warning"
                       : "text-muted-foreground";
                 return (
                   <g key={`${edge.id}-${edgeIndex}`} className={color}>
@@ -438,7 +438,7 @@ function Designer() {
                 style={{ left: node.x, top: node.y, width: NODE_WIDTH, height: NODE_HEIGHT }}
                 className={`absolute cursor-grab select-none rounded-md border bg-card p-2 shadow-sm ${
                   selected === node.id ? "border-primary ring-1 ring-primary" : "border-border"
-                } ${linking === node.id ? "ring-2 ring-amber-400" : ""}`}
+                } ${linking === node.id ? "ring-2 ring-warning" : ""}`}
               >
                 <div className="flex items-start justify-between gap-1">
                   <span className="text-xs font-semibold">{node.id}</span>
@@ -514,7 +514,7 @@ function Designer() {
                   .map((final) => (
                     <div
                       key={final.id}
-                      className="rounded border border-emerald-500/40 bg-background px-2 py-1 text-[11px] text-emerald-400"
+                      className="rounded border border-success/50 bg-background px-2 py-1 text-[11px] text-success"
                     >
                       finishes: {final.label}
                     </div>

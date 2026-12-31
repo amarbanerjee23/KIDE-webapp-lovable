@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, CircleAlert, Code2, Download, Package, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/kide/CodeBlock";
 import { EngineeringBackButton } from "@/components/kide/EngineeringBackButton";
 import { EngineeringWorkspaceGuard } from "@/components/kide/EngineeringWorkspaceGuard";
 import { buildAssurance } from "@/lib/kide/assurance";
@@ -394,9 +395,12 @@ function ReleaseCentre() {
                   ))}
                 </div>
                 {codegenBundle.artifacts[0] && (
-                  <pre className="mt-3 max-h-80 w-full max-w-full overflow-auto rounded-md border border-border/70 bg-[#0E1117] p-3 font-mono text-[11px] leading-relaxed">
+                  <CodeBlock
+                    className="mt-3 max-h-80 w-full max-w-full"
+                    aria-label="Generated deployment artifact"
+                  >
                     {codegenBundle.artifacts[0].content}
-                  </pre>
+                  </CodeBlock>
                 )}
               </>
             ) : (
