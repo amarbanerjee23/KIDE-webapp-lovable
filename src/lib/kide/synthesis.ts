@@ -509,3 +509,89 @@ export function synthesize(workspace: Workspace): SynthesisReport {
     blockedReason: null,
   };
 }
+
+/**
+ * Generates the canonical default MNC controller skeleton for a minimal
+ * ActivityDiagram, matching KIDE's `GenerateMnCDesignFromActivityDiagram`.
+ */
+export function generateMinimalActivityControllerMnc(diagramName: string): string {
+  return [
+    `Model ${diagramName}`,
+    `InterfaceDescription ${diagramName} {`,
+    "  commands {",
+    "    INIT[]",
+    "  }",
+    "  events {",
+    "    Publish Ready[]",
+    "    Publish Started[]",
+    "    Publish Stopped[]",
+    "  }",
+    "  alarms {",
+    "    Publish Aborted[]",
+    "  }",
+    "  operatingStates {",
+    "    INITIALIZED[]",
+    "    READY[]",
+    "    startStates : INITIALIZED",
+    "  }",
+    "}",
+    `ControlNode ${diagramName} implements interface ${diagramName} {`,
+    "  CommandResponseBlock {",
+    "    Command INIT { }",
+    "  }",
+    "  EventBlock {",
+    "    Event Ready { }",
+    "    Event Started { }",
+    "    Event Stopped { }",
+    "  }",
+    "  AlarmBlock {",
+    "    Alarm Aborted { }",
+    "  }",
+    "}",
+    "",
+  ].join("\n");
+}
+
+/**
+ * Formats a parsed MNC model into the key=value snapshot structure checked by
+ * `KIDE/com.smr.activity.activity2mnc.tests/golden/activity-to-mnc.snapshot`.
+ */
+export function formatActivityToMncSnapshot(mncSource: string): string {
+  const parsed = parseMnc(mncSource);
+  const errors = parsed.diagnostics.filter((d) => d.severity === "error");
+  if (!parsed.ast || errors.length > 0) {
+    throw new Error(
+      `Generated MNC failed validation: ${errors.map((e) => e.message).join("; ") || "missing AST"}`,
+    );
+  }
+  const model = parsed.ast;
+  const iface = model.interfaces[0];
+  const control = model.controlNodes[0];
+  if (!iface || !control) {
+    throw new Error("Generated MNC must contain an InterfaceDescription and ControlNode.");
+  }
+
+  const sortedNames = (items: { name: string }[]) =>
+    items
+      .map((item) => item.name)
+      .sort()
+      .join(",");
+
+  return (
+    [
+      `model.name=${model.name}`,
+      `systems.count=${model.interfaces.length + model.controlNodes.length}`,
+      `interface.name=${iface.name}`,
+      `interface.commands=${sortedNames(iface.commands)}`,
+      `interface.events=${sortedNames(iface.events)}`,
+      `interface.alarms=${sortedNames(iface.alarms)}`,
+      `interface.states=${sortedNames(iface.operatingStates?.operatingStates ?? [])}`,
+      `control.name=${control.name}`,
+      `control.interface=${control.interfaceDescription}`,
+      `control.commandBlocks.count=${control.commandResponseBlocks.length}`,
+      `control.eventBlocks.count=${control.eventBlocks.length}`,
+      `control.alarmBlocks.count=${control.alarmBlocks.length}`,
+      `control.dataPointBlocks.count=${control.dataPointBlocks.length}`,
+    ].join("\n") + "\n"
+  );
+}

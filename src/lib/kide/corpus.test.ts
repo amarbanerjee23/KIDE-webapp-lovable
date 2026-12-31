@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CORPUS, runCase, runCorpus, workspaceForCase } from "./corpus";
-import { synthesize } from "./synthesis";
+import {
+  formatActivityToMncSnapshot,
+  generateMinimalActivityControllerMnc,
+  synthesize,
+} from "./synthesis";
 import { exportModelSet, importModelSet, EXCHANGE_FORMAT } from "./model-exchange";
 import { SAMPLE_WORKSPACE } from "@/lib/dsl/samples";
 
@@ -68,5 +72,23 @@ describe("model set import and export", () => {
   it("rejects a foreign file", () => {
     expect(importModelSet("not json").ok).toBe(false);
     expect(importModelSet(JSON.stringify({ format: "other", files: [] })).ok).toBe(false);
+  });
+
+  it("formats the minimal activity controller MNC snapshot deterministically", () => {
+    const mnc = generateMinimalActivityControllerMnc("GoldenWorkflow");
+    const snapshot = formatActivityToMncSnapshot(mnc);
+    expect(snapshot).toContain("model.name=GoldenWorkflow\n");
+    expect(snapshot).toContain("interface.commands=INIT\n");
+    expect(snapshot).toContain("interface.events=Ready,Started,Stopped\n");
+    expect(snapshot).toContain("interface.alarms=Aborted\n");
+    expect(snapshot).toContain("interface.states=INITIALIZED,READY\n");
+    expect(snapshot).toContain("control.commandBlocks.count=1\n");
+    expect(snapshot).toContain("control.eventBlocks.count=3\n");
+    expect(snapshot).toContain("control.alarmBlocks.count=1\n");
+    expect(snapshot).toContain("control.dataPointBlocks.count=0\n");
+    expect(() => formatActivityToMncSnapshot("!!!")).toThrow(/failed validation/i);
+    expect(() =>
+      formatActivityToMncSnapshot("Model Empty\nInterfaceDescription OnlyIface { }\n"),
+    ).toThrow(/InterfaceDescription and ControlNode/i);
   });
 });

@@ -522,9 +522,50 @@ jobs:
       - name: Execute generated ROS 2, Zetta and PLC runtime contracts
         run: bash scripts/ci/test-generated-runtime-conformance.sh
 
+  cross-repo-conformance:
+    name: Pinned KIDE golden language, synthesis & ZIP conformance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Read pinned amarbanerjee23/KIDE commit SHA
+        id: kide_pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(node -p 'JSON.parse(require("node:fs").readFileSync("conformance/kide-upstream-pin.json", "utf8")).commit')"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid pinned KIDE commit SHA: $sha" >&2
+            exit 1
+          fi
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out pinned amarbanerjee23/KIDE (read-only)
+        uses: actions/checkout@v5
+        with:
+          repository: amarbanerjee23/KIDE
+          ref: ${{ steps.kide_pin.outputs.sha }}
+          path: .kide-upstream
+          persist-credentials: false
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install frozen dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run pinned KIDE golden fixtures, snapshot and ZIP round-trip conformance
+        env:
+          KIDE_UPSTREAM_DIR: .kide-upstream
+        run: bun run test:conformance
+
   production-container-e2e:
     name: Production container + Better Auth + browser E2E
-    needs: [static-unit-and-coverage, database-and-deployment-contracts, knowledge-graph-runtime, python-semantic-knowledge, knowledge-backend-parity, graph-synthesis-shadow-runtime, graph-synthesis-qualification-corpus, graph-assistance-feature-flag, graph-synthesis-promotion, graph-synthesis-production-promotion, production-launch-readiness, launch-acceptance-evidence, release-candidate-integrity, release-publication-safety, release-hardening, semantic-codegen, generated-runtime-conformance]
+    needs: [static-unit-and-coverage, cross-repo-conformance, database-and-deployment-contracts, knowledge-graph-runtime, python-semantic-knowledge, knowledge-backend-parity, graph-synthesis-shadow-runtime, graph-synthesis-qualification-corpus, graph-assistance-feature-flag, graph-synthesis-promotion, graph-synthesis-production-promotion, production-launch-readiness, launch-acceptance-evidence, release-candidate-integrity, release-publication-safety, release-hardening, semantic-codegen, generated-runtime-conformance]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

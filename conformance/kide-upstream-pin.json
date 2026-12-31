@@ -1,0 +1,19 @@
+{
+  "repository": "amarbanerjee23/KIDE",
+  "commit": "2d1dfb011e80c43ed27452a160eb01a851d4734b",
+  "fixtures": {
+    "qualification/golden/languages/valid/golden.activity": "84d2ccc4123fc7744c6f0a27d829baf5177eeaeb185861eb4c40ee0fcf62c59e",
+    "qualification/golden/languages/valid/golden.cap": "625d96319c4ce49c0c0dd192493f9a5100afce8d73f2a49736e60f99b750f587",
+    "qualification/golden/languages/valid/golden.dml": "bfed1fa1ea27b3183eae2befaccb4ff5eddc2943d3bf5ee25623189abe024288",
+    "qualification/golden/languages/valid/golden.krl": "490b22f515a2138af9f513ecd88fc888e5b084c6f7d84a40d10e8f9037b86cd4",
+    "qualification/golden/languages/valid/golden.mncspec": "52af90db0e5c198a9eda7dc39c03dad865af3d40166abc0a046e277192f92d9d",
+    "qualification/golden/languages/valid/golden.op": "0d4e29c0e991063305dd2dd4582054d2a02ae1dfeb159c2aa69b720e2f3bd2f7",
+    "qualification/golden/languages/invalid/golden.activity": "3e876eca8379e634d39143c557d4d313742ce918790fe8a1fbb0a632d8126ae5",
+    "qualification/golden/languages/invalid/golden.cap": "3e876eca8379e634d39143c557d4d313742ce918790fe8a1fbb0a632d8126ae5",
+    "qualification/golden/languages/invalid/golden.dml": "3e876eca8379e634d39143c557d4d313742ce918790fe8a1fbb0a632d8126ae5",
+    "qualification/golden/languages/invalid/golden.krl": "8190b53d97e70e1dfd4170778468c30d1237b078ab5edb54445935c999599417",
+    "qualification/golden/languages/invalid/golden.mncspec": "3e876eca8379e634d39143c557d4d313742ce918790fe8a1fbb0a632d8126ae5",
+    "qualification/golden/languages/invalid/golden.op": "3e876eca8379e634d39143c557d4d313742ce918790fe8a1fbb0a632d8126ae5",
+    "com.smr.activity.activity2mnc.tests/golden/activity-to-mnc.snapshot": "c7f6f9ca11a174b7373a0f55ce668d6aad2c425217d15da90c2bbbc4f2efb3c1"
+  }
+}
