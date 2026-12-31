@@ -7,6 +7,7 @@ import { Download, History, Save, Upload } from "lucide-react";
 import { WorkspaceHeader } from "@/components/kide/WorkspaceHeader";
 import { useProjectSelection } from "@/components/kide/useProjectSelection";
 import { Button } from "@/components/ui/button";
+import { FileTriggerButton } from "@/components/ui/file-trigger-button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -346,23 +347,17 @@ function CheckpointsPage() {
             >
               <Download className="size-4" /> Export model set
             </Button>
-            <Button size="sm" variant="secondary" asChild disabled={!canEdit}>
-              <label className="cursor-pointer">
-                <Upload className="size-4" /> Import model set
-                <input
-                  type="file"
-                  accept="application/json"
-                  className="hidden"
-                  aria-label="Choose model set JSON file"
-                  disabled={!canEdit}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (file) void importSet(file);
-                  }}
-                />
-              </label>
-            </Button>
+            <FileTriggerButton
+              size="sm"
+              variant="secondary"
+              accept="application/json"
+              disabled={!canEdit}
+              onFileSelect={(file) => {
+                void importSet(file);
+              }}
+            >
+              <Upload className="size-4" aria-hidden="true" /> Import model set
+            </FileTriggerButton>
           </div>
         </section>
 

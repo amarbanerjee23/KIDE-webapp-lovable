@@ -19,7 +19,7 @@ export async function signUpThroughUi(page: Page, email: string, password: strin
   let response = await submitOnce();
   if (response.status() === 429) {
     const retryAfter = Number(response.headers()["x-retry-after"] ?? "10");
-    await expect(page.getByRole("status")).toContainText(/too many requests/i);
+    await expect(page.locator("#auth-form-error")).toContainText(/too many requests/i);
     await page.waitForTimeout(Math.max(1, retryAfter) * 1_000 + 250);
     response = await submitOnce();
   }

@@ -35,7 +35,15 @@ test("password auth rejects bad credentials and preserves workspace after re-log
   await page.getByLabel("Password").fill("definitely-wrong-password");
   await page.getByRole("button", { name: "Sign in" }).first().click();
   await expect(page).toHaveURL("/auth");
-  await expect(page.getByRole("status")).toBeVisible();
+  await expect(page.locator("#auth-form-error")).toBeVisible();
+  await expect(page.locator("#auth-form-error")).toHaveAttribute("role", "alert");
+  await expect(page.getByLabel("Work email")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Work email")).toHaveAttribute(
+    "aria-describedby",
+    "auth-form-error",
+  );
+  await expect(page.getByLabel("Password")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Password")).toHaveAttribute("aria-describedby", "auth-form-error");
 
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).first().click();
